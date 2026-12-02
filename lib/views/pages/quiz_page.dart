@@ -1,8 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../controllers/quiz_controller.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import '../../core/formatters.dart';
@@ -10,13 +11,10 @@ import '../../models/models.dart';
 import '../widgets/common.dart';
 
 part 'quiz_sections.dart';
+part 'quiz_navigator.dart';
+part 'quiz_scratch_sheet.dart';
 
 /// Halaman kuis (diagnostik maupun post-test). Mengembalikan daftar jawaban.
-///
-/// Susunan visual mengikuti `UI-REFERENCE.md` §4.2: blok judul + timer,
-/// kartu progres biru, kartu soal putih, panel petunjuk hijau, empat opsi
-/// jawaban, lalu baris aksi bawah. Fitur yang tidak muncul di mockup
-/// (coretan, ragu-ragu, navigator soal) tetap dipertahankan — lihat §7.
 class QuizPage extends StatefulWidget {
   const QuizPage({
     super.key,
@@ -38,81 +36,81 @@ class QuizPage extends StatefulWidget {
 }
 
 class _QuizPageState extends State<QuizPage> {
-  late List<int?> _answers;
-  late List<bool> _flags;
-  late List<String> _notes;
-  int _index = 0;
-  late final ValueNotifier<Duration> _left;
-  Timer? _timer;
-  bool _finished = false;
-
-  int get _unansweredCount => _answers.where((a) => a == null).length;
-
-  int _firstUnansweredIndex() {
-    for (var i = 0; i < _answers.length; i++) {
-      if (_answers[i] == null) return i;
-    }
-    return _answers.length - 1;
-  }
+  late final QuizController _controller;
+  bool _scrolled = false;
+  int _prevIndex = 0;
+  int _direction = 1;
 
   @override
   void initState() {
     super.initState();
-    _answers = List<int?>.filled(widget.questions.length, null);
-    _flags = List<bool>.filled(widget.questions.length, false);
-    _notes = List<String>.filled(widget.questions.length, '');
-    _left = ValueNotifier<Duration>(widget.duration);
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      final Duration next = _left.value - const Duration(seconds: 1);
-      _left.value = next < Duration.zero ? Duration.zero : next;
-      if (_left.value <= Duration.zero) {
-        _timer?.cancel();
-        if (_unansweredCount > 0) {
-          if (mounted) {
-            showDialog<void>(
-              context: context,
-              builder: (BuildContext ctx) => AlertDialog(
-                title: const Text("Waktu habis"),
-                content: Text(
-                    "Masih $_unansweredCount soal belum dijawab. Lengkapi sebelum mengumpulkan."),
-                actions: <Widget>[
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text("Lanjut")),
-                ],
-              ),
-            );
-          }
-          return;
-        }
-        _finish();
-      }
-    });
+    _controller = QuizController(
+      questions: widget.questions,
+      duration: widget.duration,
+      onTimeoutWithUnanswered: _showTimeoutDialog,
+      onAutoSubmit: _popAnswers,
+    )..addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    final int current = _controller.index;
+    if (current != _prevIndex) {
+      _direction = current > _prevIndex ? 1 : -1;
+      _prevIndex = current;
+    }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _left.dispose();
+    _controller
+      ..removeListener(_onControllerChanged)
+      ..dispose();
     super.dispose();
   }
 
-  void _finish() {
-    if (_finished) return;
-    if (_unansweredCount > 0) {
-      return;
+  bool _onScroll(ScrollNotification notification) {
+    final bool next = notification.metrics.pixels > 4;
+    if (next != _scrolled) {
+      setState(() => _scrolled = next);
     }
-    _finished = true;
-    _timer?.cancel();
-    Navigator.of(context).pop<List<int?>>(_answers);
+    return false;
+  }
+
+  void _popAnswers(List<int?> answers) {
+    if (!mounted) return;
+    final NavigatorState nav = Navigator.of(context);
+    final ModalRoute<dynamic>? quizRoute = ModalRoute.of(context);
+    if (quizRoute != null && !quizRoute.isCurrent) {
+      nav.popUntil((Route<dynamic> r) => r == quizRoute);
+    }
+    if (!mounted) return;
+    nav.pop<List<int?>>(answers);
+  }
+
+  void _showTimeoutDialog() {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Waktu habis'),
+        content: Text(
+          'Masih ${_controller.unansweredCount} soal belum dijawab. '
+          'Lengkapi sebelum mengumpulkan.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Lanjut'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _confirmFinish() async {
-    final int unanswered = _unansweredCount;
-    final int flagged = _flags.where((f) => f).length;
+    final int unanswered = _controller.unansweredCount;
+    final int flagged = _controller.flaggedCount;
     if (unanswered > 0) {
-      // Audit §1: pesan eksplisit + arahkan ke soal pertama yang kosong.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -121,9 +119,10 @@ class _QuizPageState extends State<QuizPage> {
           ),
         ),
       );
-      setState(() => _index = _firstUnansweredIndex());
+      _controller.jumpToFirstUnanswered();
       return;
     }
+
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
@@ -136,15 +135,21 @@ class _QuizPageState extends State<QuizPage> {
         ),
         actions: <Widget>[
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Periksa lagi')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Periksa lagi'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Kumpulkan')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kumpulkan'),
+          ),
         ],
       ),
     );
-    if (ok == true) _finish();
+
+    if (ok == true) {
+      final List<int?>? result = _controller.tryFinish();
+      if (result != null) _popAnswers(result);
+    }
   }
 
   Future<void> _confirmExit() async {
@@ -155,127 +160,180 @@ class _QuizPageState extends State<QuizPage> {
         content: const Text('Progres jawaban pada sesi ini akan hilang.'),
         actions: <Widget>[
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Lanjutkan tes')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Lanjutkan tes'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Keluar')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar'),
+          ),
         ],
       ),
     );
     if (ok == true && mounted) {
-      _finished = true;
-      _timer?.cancel();
+      _controller.cancelSession();
       Navigator.of(context).pop<List<int?>>();
     }
   }
 
   Future<void> _openScratch() async {
-    final TextEditingController ctrl =
-        TextEditingController(text: _notes[_index]);
-    await showModalBottomSheet<void>(
+    final int qIndex = _controller.index;
+    final String? saved = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (BuildContext ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSizes.spaceXl,
-          0,
-          AppSizes.spaceXl,
-          MediaQuery.of(ctx).viewInsets.bottom + AppSizes.spaceXl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Text('Coretan Soal ${_index + 1}', style: AppTextStyles.titleMd),
-            const SizedBox(height: AppSizes.spaceMd),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              maxLines: 8,
-              style: AppTextStyles.mathInline,
-              decoration: const InputDecoration(
-                  hintText: 'Tulis langkah pengerjaanmu di sini...'),
-            ),
-            const SizedBox(height: AppSizes.spaceMd),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Simpan')),
-          ],
-        ),
+      builder: (BuildContext ctx) => _ScratchSheet(
+        questionNumber: qIndex + 1,
+        initialText: _controller.currentNote,
       ),
     );
-    _notes[_index] = ctrl.text;
-    ctrl.dispose();
+    if (saved != null && mounted) {
+      _controller.setNote(qIndex, saved);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final Question q = widget.questions[_index];
-    final int total = widget.questions.length;
-    final bool last = _index == total - 1;
+    if (_controller.isEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: remediAppBar(
+          context,
+          widget.title,
+          showBack: true,
+          profileLocked: true,
+        ),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSizes.spaceLg),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: EmptyState(
+                  icon: Icons.quiz_outlined,
+                  title: 'Soal belum tersedia',
+                  message: 'Belum ada butir soal untuk sesi ini.',
+                  action: NeoButton(
+                    expand: true,
+                    color: AppColors.accentYellow,
+                    icon: Icons.arrow_back_rounded,
+                    label: 'Kembali',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final Duration swapDuration = AppMotion.of(context, AppMotion.questionSwap);
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (!didPop && !_finished) _confirmExit();
+        if (!didPop && !_controller.finished) _confirmExit();
       },
       child: Scaffold(
-        appBar: remediAppBar(context, widget.title,
-            showBack: true, profileLocked: true),
+        backgroundColor: AppColors.background,
+        appBar: remediAppBar(
+          context,
+          widget.title,
+          showBack: true,
+          profileLocked: true,
+          showBorder: _scrolled,
+        ),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSizes.spaceLg,
-              AppSizes.spaceLg,
-              AppSizes.spaceLg,
-              AppSizes.spaceXl,
-            ),
-            children: <Widget>[
-              _QuizHeading(
-                title: widget.title,
-                badge: widget.badge,
-                timeListenable: _left,
-              ),
-              const SizedBox(height: AppSizes.spaceLg),
-              _ProgressCard(index: _index, total: total),
-              const SizedBox(height: AppSizes.spaceLg),
-              _QuestionCard(
-                question: q,
-                showHint: widget.showHints,
-                onScratch: _openScratch,
-              ),
-              const SizedBox(height: AppSizes.spaceLg),
-              for (int i = 0; i < q.options.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSizes.spaceMd),
-                  child: AnswerOption(
-                    letter: String.fromCharCode(65 + i),
-                    text: q.options[i],
-                    selected: _answers[_index] == i,
-                    onTap: () => setState(() => _answers[_index] = i),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: ListenableBuilder(
+              listenable: _controller,
+              builder: (BuildContext context, _) {
+                final Question q = _controller.currentQuestion!;
+                final int total = _controller.total;
+                final int idx = _controller.index;
+                final bool last = _controller.isLast;
+
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSizes.spaceLg,
+                        AppSizes.spaceXs,
+                        AppSizes.spaceLg,
+                        AppSizes.space2xl,
+                      ),
+                      children: <Widget>[
+                        _QuizHeading(
+                          badge: widget.badge,
+                          timeListenable: _controller.timeLeft,
+                        ),
+                        const SizedBox(height: AppSizes.spaceSm),
+                        _ProgressCard(
+                          index: idx,
+                          total: total,
+                          answered: _controller.answeredCount,
+                          ratio: _controller.progressRatio,
+                        ),
+                        const SizedBox(height: AppSizes.spaceMd),
+                        NeoDirectionalSwap(
+                          itemKey: q.id,
+                          direction: _direction,
+                          duration: swapDuration,
+                          child: Column(
+                            key: ValueKey<String>(q.id),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              _QuestionCard(
+                                question: q,
+                                showHint: widget.showHints,
+                                hasNote: _controller.currentNote
+                                    .trim()
+                                    .isNotEmpty,
+                                onScratch: _openScratch,
+                              ),
+                              const SizedBox(height: AppSizes.spaceMd),
+                              for (int i = 0; i < q.options.length; i++)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSizes.spaceSm,
+                                  ),
+                                  child: AnswerOption(
+                                    letter: String.fromCharCode(65 + i),
+                                    text: q.options[i],
+                                    selected: _controller.currentAnswer == i,
+                                    onTap: () => _controller.selectAnswer(i),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSizes.spaceXs),
+                        _FooterPanel(
+                          flagged: _controller.currentFlag,
+                          last: last,
+                          index: idx,
+                          onToggleFlag: _controller.toggleFlag,
+                          onNext: last ? _confirmFinish : _controller.next,
+                          onPrev: _controller.prev,
+                        ),
+                        const SizedBox(height: AppSizes.spaceMd),
+                        _QuestionNavigator(
+                          total: total,
+                          index: idx,
+                          answers: _controller.answers,
+                          flags: _controller.flags,
+                          onSelect: _controller.goTo,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              const SizedBox(height: AppSizes.spaceXs),
-              _FooterPanel(
-                flagged: _flags[_index],
-                last: last,
-                index: _index,
-                onToggleFlag: () =>
-                    setState(() => _flags[_index] = !_flags[_index]),
-                onNext: last ? _confirmFinish : () => setState(() => _index++),
-                onPrev: () => setState(() => _index--),
-              ),
-              const SizedBox(height: AppSizes.spaceLg),
-              _QuestionNavigator(
-                total: total,
-                index: _index,
-                answers: _answers,
-                flags: _flags,
-                onSelect: (int i) => setState(() => _index = i),
-              ),
-            ],
+                );
+              },
+            ),
           ),
         ),
       ),

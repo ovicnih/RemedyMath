@@ -126,9 +126,27 @@ class UserProfile {
   }
 
   String get firstName {
-    final List<String> parts = name.trim().split(RegExp(r'\s+'));
-    return parts.isEmpty ? name : parts.first;
+    final List<String> parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((String s) => s.isNotEmpty)
+        .toList();
+    return parts.isEmpty ? 'Siswa' : parts.first;
   }
+
+  UserProfile copyWith({
+    String? name,
+    String? className,
+    String? school,
+    String? photoPath,
+    bool clearPhoto = false,
+  }) =>
+      UserProfile(
+        name: name ?? this.name,
+        className: className ?? this.className,
+        school: school ?? this.school,
+        photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+      );
 
   Map<String, dynamic> toJson() =>
       <String, dynamic>{
@@ -285,4 +303,35 @@ class ThetaPoint {
         date: DateTime.parse(j['date'] as String),
         label: (j['label'] ?? '') as String,
       );
+}
+
+/// Ringkasan status & penguasaan satu node untuk kebutuhan tampilan UI.
+class NodeProgressInfo {
+  const NodeProgressInfo({
+    required this.nodeId,
+    required this.node,
+    required this.barValue,
+    required this.isMasteryOk,
+    required this.studied,
+    required this.passed,
+    required this.finished,
+    required this.locked,
+    required this.isRoot,
+    this.session,
+    this.prerequisiteTitles = const <String>[],
+  });
+
+  final String nodeId;
+  final ConceptNode? node;
+  final double? barValue;
+  final bool isMasteryOk;
+  final bool studied;
+  final bool passed;
+  final bool finished;
+  final bool locked;
+  final bool isRoot;
+  final RemedialSession? session;
+  final List<String> prerequisiteTitles;
+
+  String get title => node?.title ?? nodeId;
 }

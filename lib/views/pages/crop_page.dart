@@ -1,27 +1,19 @@
-import 'dart:math';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../controllers/crop_controller.dart';
 import '../../core/app_colors.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
-import '../widgets/common.dart';
 import '../../services/profile_image_service.dart';
+import '../widgets/common.dart';
 
-/// Layar crop foto profil (8S.2): model interaksi sesuai
-/// `RENCANA_PERBAIKAN_FITUR_CROP_FOTO_PROFIL.md`.
-///
-/// Bingkai crop persegi 1:1 **tetap di tengah layar**; foto di belakangnya
-/// yang digeser (satu jari) dan diperbesar/perkecil (pinch dua jari)
-/// tanpa merentang proporsi. Area di luar bingkai di-overlay gelap dengan
-/// garis bantu tengah. Tombol "Simpan" memotong tepat area di dalam
-/// bingkai via `ProfileImageService.cropRect` → JPEG 512×512; "Batal"
-/// kembali `null`.
+/// Layar crop foto profil 1:1 (menggunakan [CropController]).
 class CropPage extends StatefulWidget {
   const CropPage({super.key, required this.rawBytes});
 
-  /// Byte gambar asli dari picker (PNG/JPEG apa adanya).
   final List<int> rawBytes;
 
   @override
@@ -29,385 +21,391 @@ class CropPage extends StatefulWidget {
 }
 
 class _CropPageState extends State<CropPage> {
-  ImageSize? _dims;
-  String? _error;
-  late final Uint8List _imageBytes = Uint8List.fromList(widget.rawBytes);
-
-  /// Skala tampil: piksel layar per piksel gambar sumber.
-  double _scale = 1;
-
-  /// Posisi pusat gambar relatif terhadap pusat bingkai (piksel layar).
-  /// `Offset.zero` berarti pusat gambar tepat di tengah bingkai.
-  Offset _offset = Offset.zero;
-
-  /// Skala dasar saat gestur pinch dimulai.
-  double _baseScale = 1.0;
-
-  /// Titik fokus awal saat gestur dimulai.
-  Offset _startFocal = Offset.zero;
-
-  /// Offset dasar saat gestur dimulai.
-  Offset _baseOffset = Offset.zero;
-
-  /// Titik fokus sentuhan pada update gestur sebelumnya.
-  Offset? _prevFocal;
-
-  /// Rasio sisi bingkai terhadap sisi viewport.
-  static const double _kFrameRatio = 0.83;
-
-  /// Zoom maksimal = cover scale × _kMaxZoom.
-  static const double _kMaxZoom = 4.0;
+  late final CropController _controller;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _loadSize();
+    _controller = CropController(rawBytes: widget.rawBytes);
   }
 
-  void _loadSize() {
-    try {
-      final ImageSize dims = ProfileImageService.imageSize(widget.rawBytes);
-      if (!mounted) return;
-      setState(() => _dims = dims);
-    } on ArgumentError {
-      if (!mounted) return;
-      setState(() => _error = 'Format gambar tidak dikenali');
-    }
-  }
-
-  /// Skala minimum "cover": bingkai penuh terpenuhi gambar (tidak ada
-  /// ruang kosong di dalam bingkai), proporsi gambar dipertahankan.
-  double _coverScale(double frameSide, ImageSize dims) {
-    return max(frameSide / dims.width, frameSide / dims.height);
-  }
-
-  /// Sisi bingkai dalam piksel layar (persegi, tengah viewport).
-  double _frameSide(double side) => side * _kFrameRatio;
-
-  /// Rect bingkai dalam koordinat viewport sisi [side].
-  Rect _frameRect(double side, ImageSize dims) {
-    final double f = _frameSide(side);
-    return Rect.fromCenter(
-      center: Offset(side / 2, side / 2),
-      width: f,
-      height: f,
-    );
-  }
-
-  /// Siapkan skala dan offset awal: gambar memenuhi bingkai, pusat di tengah.
-  void _prepareLayout(double side, ImageSize dims) {
-    _scale = _coverScale(_frameSide(side), dims);
-    _offset = Offset.zero;
-  }
-
-  /// Ganjal skala dan offset agar seluruh bingkai terus tertutupi gambar
-  /// (tidak ada ruang kosong).
-  void _clamp(double side, ImageSize dims) {
-    final double frameSide = _frameSide(side);
-    final double cover = _coverScale(frameSide, dims);
-    _scale = _scale.clamp(cover, cover * _kMaxZoom);
-
-    final double halfW = dims.width * _scale / 2;
-    final double halfH = dims.height * _scale / 2;
-    final double frameHalf = frameSide / 2;
-
-    // Batas pergeseran maksimum dari pusat agar tepi bingkai tidak bocor.
-    final double maxDx = max(0.0, halfW - frameHalf);
-    final double maxDy = max(0.0, halfH - frameHalf);
-
-    _offset = Offset(
-      _offset.dx.clamp(-maxDx, maxDx),
-      _offset.dy.clamp(-maxDy, maxDy),
-    );
-  }
-
-  /// Area crop dalam koordinat piksel gambar sumber (selalu persegi,
-  /// sama dengan area bingkai).
-  CropRegion _regionFor(double side, ImageSize dims) {
-    final double frameSide = _frameSide(side);
-    final int srcSize = (frameSide / _scale).round();
-    // Pusat gambar layar = (side/2, side/2) + _offset.
-    // Piksel sumber di tepi kiri bingkai:
-    //   srcX = (screenX - imgCenterScreen.x) / _scale + dims.width / 2
-    final double srcLeft =
-        dims.width / 2 - (frameSide / 2 + _offset.dx) / _scale;
-    final double srcTop =
-        dims.height / 2 - (frameSide / 2 + _offset.dy) / _scale;
-    final int x = srcLeft.round().clamp(0, dims.width - 1);
-    final int y = srcTop.round().clamp(0, dims.height - 1);
-    final int maxW = dims.width - x;
-    final int maxH = dims.height - y;
-    final int size = srcSize.clamp(1, min(maxW, maxH));
-    return CropRegion(x: x, y: y, size: size);
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   Future<void> _confirmCrop(double side) async {
-    if (_dims == null) return;
-    final Uint8List bytes = ProfileImageService.cropRect(
-      widget.rawBytes,
-      _regionFor(side, _dims!),
-    );
-    if (!mounted) return;
-    Navigator.of(context).pop<Uint8List>(bytes);
-  }
-
-  /// Sesuaikan: skala cover + pusat, agar bingkai penuh tanpa ruang kosong.
-  void _fitToFrame(double side, ImageSize dims) {
-    setState(() {
-      _scale = _coverScale(_frameSide(side), dims);
-      _offset = Offset.zero;
-      _clamp(side, dims);
-    });
-  }
-
-  /// Pusatkan: pusatkan gambar pada bingkai, pertahankan skala saat ini.
-  void _centerOnFrame(double side, ImageSize dims) {
-    setState(() {
-      _offset = Offset.zero;
-      _clamp(side, dims);
-    });
-  }
-
-  void _onScaleStart(ScaleStartDetails d) {
-    _baseScale = _scale;
-    _baseOffset = _offset;
-    _startFocal = d.localFocalPoint;
-    _prevFocal = d.localFocalPoint;
-  }
-
-  void _onScaleUpdate(ScaleUpdateDetails d, double side, ImageSize dims) {
-    setState(() {
-      if (d.scale != 1.0 && d.pointerCount > 1) {
-        // Pinch zoom: skala relatif terhadap _baseScale (bukan kumulatif eksponensial).
-        final double frameSide = _frameSide(side);
-        final double cover = _coverScale(frameSide, dims);
-        final double targetScale =
-            (_baseScale * d.scale).clamp(cover, cover * _kMaxZoom);
-
-        // Pertahankan titik fokus di bawah jari (anchor zoom).
-        final Offset center = Offset(side / 2, side / 2);
-        final Offset focalInImage =
-            (_startFocal - (center + _baseOffset)) / _baseScale;
-
-        _scale = targetScale;
-        _offset = d.localFocalPoint - focalInImage * _scale - center;
-      } else {
-        // Drag 1 jari: tambahkan selisih titik fokus.
-        final Offset delta = _prevFocal == null
-            ? Offset.zero
-            : d.localFocalPoint - _prevFocal!;
-        _offset += delta;
-      }
-
-      _clamp(side, dims);
-      _prevFocal = d.localFocalPoint;
-    });
-  }
-
-  void _onScaleEnd(ScaleEndDetails d) {
-    _prevFocal = null;
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final Uint8List? bytes = await _controller.cropAsync(side);
+      if (!mounted) return;
+      Navigator.of(context).pop<Uint8List>(bytes);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final double textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5);
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: remediAppBar(context, 'Sesuaikan foto', showBack: true),
+      backgroundColor: AppColors.background,
+      appBar: remediAppBar(
+        context,
+        'Sesuaikan foto',
+        showBack: true,
+        disableProfileTap: true,
+      ),
       body: SafeArea(
-        child: _error != null
-            ? _errorPane(_error!)
-            : _dims == null
-                ? const Center(
-                    child: CircularProgressIndicator(
-                      backgroundColor: AppColors.ink,
-                      color: AppColors.accentYellow,
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (BuildContext context, _) {
+            if (_controller.error != null) {
+              return _ErrorPane(
+                message: _controller.error!,
+                onBack: () => Navigator.of(context).pop<Uint8List>(null),
+              );
+            }
+            if (_controller.dims == null) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  backgroundColor: AppColors.ink,
+                  color: AppColors.accentYellow,
+                ),
+              );
+            }
+
+            return LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double maxW = constraints.maxWidth;
+                final double maxH = constraints.maxHeight;
+                final bool shortLandscape = maxW > maxH && maxH < 420;
+
+                if (shortLandscape) {
+                  final double controlsW =
+                      (maxW * 0.42).clamp(210.0, 280.0);
+                  final double side = math.max(
+                    120.0,
+                    math.min(maxW - controlsW, maxH),
+                  );
+                  return Row(
+                    children: <Widget>[
+                      Expanded(child: _buildCanvas(side)),
+                      SizedBox(
+                        width: controlsW,
+                        height: maxH,
+                        child: _buildControlsPanel(
+                          side,
+                          compact: true,
+                          horizontalSidePanel: true,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                final bool compact = maxH < 460;
+                final double baseReserve = compact ? 132.0 : 204.0;
+                final double maxControlsH = math.min(
+                  maxH * 0.48,
+                  baseReserve * (1.0 + (textScale - 1.0) * 0.45),
+                );
+                final double availH = math.max(120.0, maxH - maxControlsH);
+                final double side = math.min(maxW, availH);
+
+                return Column(
+                  children: <Widget>[
+                    Expanded(child: _buildCanvas(side)),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: maxControlsH),
+                      child: _buildControlsPanel(
+                        side,
+                        compact: compact,
+                        horizontalSidePanel: false,
+                      ),
                     ),
-                  )
-                : LayoutBuilder(
-                    builder:
-                        (BuildContext context, BoxConstraints constraints) {
-                      final ImageSize dims = _dims!;
-                      final double side =
-                          constraints.biggest.shortestSide;
-                      // LayoutBuilder dapat dipanggil ulang; tata letak
-                      // awal hanya sekali.
-                      if (!_layoutReady) {
-                        _prepareLayout(side, dims);
-                        _layoutReady = true;
-                      }
-                      return _buildCropBody(side, dims);
-                    },
-                  ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
 
-  bool _layoutReady = false;
+  Widget _buildCanvas(double side) {
+    final ImageSize dims = _controller.dims!;
+    final double scale = _controller.scaleFor(side);
+    final Offset offset = _controller.offsetFor(side);
+    final Rect frame = _controller.frameRect(side);
+    final double imgW = dims.width * scale;
+    final double imgH = dims.height * scale;
 
-  Widget _buildCropBody(double side, ImageSize dims) {
-    final Rect frame = _frameRect(side, dims);
-    final double imgW = dims.width * _scale;
-    final double imgH = dims.height * _scale;
-    return Column(
-      children: <Widget>[
-        Expanded(
-          child: Center(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onScaleStart: _onScaleStart,
-              onScaleUpdate: (ScaleUpdateDetails d) =>
-                  _onScaleUpdate(d, side, dims),
-              onScaleEnd: _onScaleEnd,
-              child: SizedBox(
-                width: side,
-                height: side,
-                child: ClipRect(
-                  child: Stack(
-                    children: <Widget>[
-                      // Foto: diposisikan tepat dengan koordinat piksel layar
-                      // (pusatViewport + _offset - ukuranRender / 2).
-                      Positioned(
-                        left: side / 2 + _offset.dx - imgW / 2,
-                        top: side / 2 + _offset.dy - imgH / 2,
-                        width: imgW,
-                        height: imgH,
-                        child: Image.memory(
-                          _imageBytes,
-                          fit: BoxFit.fill,
-                          filterQuality: FilterQuality.medium,
-                        ),
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      color: AppColors.ink,
+      alignment: Alignment.center,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onScaleStart: (ScaleStartDetails d) =>
+            _controller.onScaleStart(d, side),
+        onScaleUpdate: (ScaleUpdateDetails d) =>
+            _controller.onScaleUpdate(d, side),
+        onScaleEnd: (_) => _controller.onScaleEnd(),
+        child: SizedBox(
+          width: side,
+          height: side,
+          child: ClipRect(
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  left: side / 2 + offset.dx - imgW / 2,
+                  top: side / 2 + offset.dy - imgH / 2,
+                  width: imgW,
+                  height: imgH,
+                  child: Image.memory(
+                    _controller.imageBytes,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: AppColors.surface,
+                        size: 40,
                       ),
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: CustomPaint(
-                            key: const ValueKey('cropMask'),
-                            size: Size.square(side),
-                            painter: _CropMask(frame: frame),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      key: const ValueKey<String>('cropMask'),
+                      size: Size.square(side),
+                      painter: _CropMask(frame: frame),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.only(top: AppSizes.spaceSm),
-          child: Text(
-            'Geser foto, cabut-cabut (pinch) untuk zoom',
-            style: AppTextStyles.caption,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.spaceLg,
-            vertical: AppSizes.spaceMd,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppSizes.spaceMd,
-                runSpacing: AppSizes.spaceMd,
-                children: <Widget>[
-                  NeoButton(
-                    label: 'Sesuaikan',
-                    onPressed: () => _fitToFrame(side, dims),
-                  ),
-                  NeoButton(
-                    label: 'Pusatkan',
-                    onPressed: () => _centerOnFrame(side, dims),
-                  ),
-                  NeoButton(
-                    label: 'Reset',
-                    color: AppColors.surface,
-                    onPressed: () => _fitToFrame(side, dims),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSizes.spaceMd),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: NeoButton(
-                      label: 'Simpan',
-                      onPressed: () => _confirmCrop(side),
-                    ),
-                  ),
-                  const SizedBox(width: AppSizes.spaceMd),
-                  Expanded(
-                    child: NeoButton(
-                      label: 'Batal',
-                      color: AppColors.surface,
-                      onPressed: () =>
-                          Navigator.of(context).pop<Uint8List>(null),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  /// Panel format tak dikenali: jalan keluar aman tanpa crash.
-  Widget _errorPane(String message) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSizes.spaceXl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const Icon(Icons.image_not_supported_outlined, size: 56),
-              const SizedBox(height: AppSizes.spaceMd),
-              Text(message, style: AppTextStyles.bodyMd),
-              const SizedBox(height: AppSizes.spaceLg),
-              NeoButton(
-                label: 'Kembali',
-                onPressed: () => Navigator.of(context).pop<Uint8List>(null),
-              ),
-            ],
+  Widget _buildControlsPanel(
+    double side, {
+    required bool compact,
+    required bool horizontalSidePanel,
+  }) {
+    final bool canOut = _controller.canZoomOut(side);
+    final bool canIn = _controller.canZoomIn(side);
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(
+          top: horizontalSidePanel
+              ? BorderSide.none
+              : const BorderSide(
+                  color: AppColors.ink,
+                  width: AppSizes.borderThick,
+                ),
+          left: horizontalSidePanel
+              ? const BorderSide(
+                  color: AppColors.ink,
+                  width: AppSizes.borderThick,
+                )
+              : BorderSide.none,
+        ),
+      ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppSizes.spaceLg,
+          compact ? AppSizes.spaceSm : AppSizes.spaceMd,
+          AppSizes.spaceLg,
+          compact ? AppSizes.spaceSm : AppSizes.spaceMd,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (!compact) ...<Widget>[
+                  Text(
+                    'Geser foto atau cubit (pinch) untuk memperbesar',
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.labelSm.copyWith(
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: AppSizes.spaceSm),
+                ],
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: AppSizes.spaceSm,
+                  runSpacing: AppSizes.spaceXs,
+                  children: <Widget>[
+                    NeoButton(
+                      compact: true,
+                      color: AppColors.surfaceWarm,
+                      shadowOffset: AppSizes.shadowSmallOffset,
+                      icon: Icons.zoom_out_rounded,
+                      label: 'Perkecil',
+                      onPressed: canOut && !_saving
+                          ? () => _controller.zoomBy(0.8, side)
+                          : null,
+                    ),
+                    NeoButton(
+                      compact: true,
+                      color: AppColors.surfaceWarm,
+                      shadowOffset: AppSizes.shadowSmallOffset,
+                      icon: Icons.zoom_in_rounded,
+                      label: 'Perbesar',
+                      onPressed: canIn && !_saving
+                          ? () => _controller.zoomBy(1.25, side)
+                          : null,
+                    ),
+                    NeoButton(
+                      compact: true,
+                      color: AppColors.surfaceWarm,
+                      shadowOffset: AppSizes.shadowSmallOffset,
+                      label: 'Pusatkan',
+                      onPressed:
+                          _saving ? null : () => _controller.centerOnFrame(side),
+                    ),
+                    NeoButton(
+                      compact: true,
+                      color: AppColors.surface,
+                      shadowOffset: AppSizes.shadowSmallOffset,
+                      label: 'Reset',
+                      onPressed:
+                          _saving ? null : () => _controller.fitToFrame(side),
+                    ),
+                  ],
+                ),
+                SizedBox(height: compact ? AppSizes.spaceSm : AppSizes.spaceMd),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: NeoButton(
+                        expand: true,
+                        compact: compact,
+                        color: AppColors.surface,
+                        label: 'Batal',
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.of(context).pop<Uint8List>(null),
+                      ),
+                    ),
+                    const SizedBox(width: AppSizes.spaceMd),
+                    Expanded(
+                      child: NeoButton(
+                        expand: true,
+                        compact: compact,
+                        color: AppColors.accentYellow,
+                        icon: _saving ? null : Icons.check_rounded,
+                        label: _saving ? 'Menyimpan...' : 'Simpan',
+                        onPressed: _saving ? null : () => _confirmCrop(side),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
-/// Peliput bingkai: gelapkan area luar, gambar border bingkai + garis bantu
-/// tengah (gaya panduan Canva).
+class _ErrorPane extends StatelessWidget {
+  const _ErrorPane({required this.message, required this.onBack});
+
+  final String message;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSizes.spaceXl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: EmptyState(
+            icon: Icons.image_not_supported_outlined,
+            title: 'Gambar tidak dapat dimuat',
+            message: message,
+            action: NeoButton(
+              expand: true,
+              color: AppColors.accentYellow,
+              icon: Icons.arrow_back_rounded,
+              label: 'Kembali',
+              onPressed: onBack,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Overlay crop 1:1 Neo-Brutalist: area luar gelap + panduan lingkaran avatar
+/// + bingkai putih beroutline gelap + sudut kuning.
 class _CropMask extends CustomPainter {
   const _CropMask({required this.frame});
 
   final Rect frame;
 
   static final Paint _dimPaint = Paint()
-    ..color = Colors.black.withValues(alpha: 0.5);
+    ..color = AppColors.ink.withValues(alpha: 0.62);
+  static final Paint _outlineBackPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 5
+    ..color = AppColors.ink.withValues(alpha: 0.45);
   static final Paint _borderPaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = AppSizes.borderThick * 2
-    ..color = Colors.white;
+    ..strokeWidth = 3
+    ..color = AppColors.surface;
+  static final Paint _circleGuidePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5
+    ..color = AppColors.surface.withValues(alpha: 0.55);
+  static final Paint _cornerPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.square
+    ..strokeWidth = 4
+    ..color = AppColors.accentYellow;
   static final Paint _guidePaint = Paint()
-    ..color = Colors.white.withValues(alpha: 0.4)
+    ..color = AppColors.surface.withValues(alpha: 0.35)
     ..strokeWidth = 1;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Rect area = Offset.zero & size;
 
-    // Latar gelap di luar bingkai.
     final Path dim = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(area)
       ..addRect(frame);
     canvas.drawPath(dim, _dimPaint);
 
-    // Border bingkai hasil crop.
+    // Bingkai luar + panduan lingkaran avatar supaya terpotong jelas di foto terang.
+    canvas.drawRect(frame, _outlineBackPaint);
     canvas.drawRect(frame, _borderPaint);
+    canvas.drawCircle(frame.center, frame.width / 2, _circleGuidePaint);
 
-    // Garis bantu tengah vertikal & horizontal.
+    // Garis bantu tengah.
     canvas.drawLine(
       Offset(frame.center.dx, frame.top),
       Offset(frame.center.dx, frame.bottom),
@@ -418,6 +416,17 @@ class _CropMask extends CustomPainter {
       Offset(frame.right, frame.center.dy),
       _guidePaint,
     );
+
+    // Siku aksen kuning di keempat sudut bingkai.
+    const double cLen = 16;
+    canvas.drawLine(frame.topLeft, frame.topLeft + const Offset(cLen, 0), _cornerPaint);
+    canvas.drawLine(frame.topLeft, frame.topLeft + const Offset(0, cLen), _cornerPaint);
+    canvas.drawLine(frame.topRight, frame.topRight - const Offset(cLen, 0), _cornerPaint);
+    canvas.drawLine(frame.topRight, frame.topRight + const Offset(0, cLen), _cornerPaint);
+    canvas.drawLine(frame.bottomLeft, frame.bottomLeft + const Offset(cLen, 0), _cornerPaint);
+    canvas.drawLine(frame.bottomLeft, frame.bottomLeft - const Offset(0, cLen), _cornerPaint);
+    canvas.drawLine(frame.bottomRight, frame.bottomRight - const Offset(cLen, 0), _cornerPaint);
+    canvas.drawLine(frame.bottomRight, frame.bottomRight - const Offset(0, cLen), _cornerPaint);
   }
 
   @override

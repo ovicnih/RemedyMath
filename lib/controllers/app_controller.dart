@@ -67,6 +67,106 @@ class AppController extends ChangeNotifier {
 
   ConceptNode? get rootCause => graph.node(latestResult?.rootCauseId);
 
+  // ---- Data turunan lintas layar ----
+  int get totalNodes => graph.ordered.length;
+
+  int get passedCount =>
+      graph.ordered.where((ConceptNode n) => isPassed(n.id)).length;
+
+  double get passedRatio => totalNodes == 0 ? 0 : passedCount / totalNodes;
+
+  /// Node remedial pertama pada rute yang post-testnya belum lulus.
+  /// (Mempertahankan perilaku eksisting `!isPassed`.)
+  ConceptNode? get nextRemedialNode {
+    final DiagnosticResult? r = latestResult;
+    if (r == null || r.learningPath.isEmpty) return null;
+    for (final String id in r.learningPath) {
+      if (!isPassed(id)) return graph.node(id);
+    }
+    return null;
+  }
+
+  List<RemedialSession> recentSessions([int limit = 3]) =>
+      sessions.take(limit).toList();
+
+  List<ThetaPoint> recentHistory([int limit = 8]) =>
+      history.length > limit ? history.sublist(history.length - limit) : history;
+
+  Map<String, int?> get diagnosticAnswersByQuestionId {
+    final DiagnosticResult? r = latestResult;
+    final Map<String, int?> byId = <String, int?>{};
+    if (r == null) return byId;
+    for (int i = 0; i < r.questionIds.length; i++) {
+      byId[r.questionIds[i]] = i < r.answers.length ? r.answers[i] : null;
+    }
+    return byId;
+  }
+
+  List<MapEntry<ConceptNode, double>> get subConceptMasteries {
+    final DiagnosticResult? r = latestResult;
+    if (r == null) return const <MapEntry<ConceptNode, double>>[];
+    return <MapEntry<ConceptNode, double>>[
+      for (final ConceptNode n in graph.ordered)
+        if (r.nodeMastery.containsKey(n.id))
+          MapEntry<ConceptNode, double>(n, r.nodeMastery[n.id]!),
+    ];
+  }
+
+  /// Nilai batang ringkas (maks 6 sub-konsep) untuk grafik IRT di Beranda.
+  List<double> get orderedSubConceptBarValues {
+    if (latestResult == null) return const <double>[];
+    return <double>[
+      for (final ConceptNode n in graph.ordered.take(6))
+        nodeProgress(n.id).barValue ?? 0.0,
+    ];
+  }
+
+  /// Daftar materi untuk strip rute belajar Beranda (rute personal atau peta lengkap).
+  List<ConceptNode> get dashboardRouteNodes {
+    final List<String> path = latestResult?.learningPath ?? const <String>[];
+    if (path.isNotEmpty) {
+      return <ConceptNode>[
+        for (final String id in path)
+          if (graph.node(id) != null) graph.node(id)!,
+      ];
+    }
+    return graph.ordered;
+  }
+
+  bool isMasteryRatioMet(double ratio) => ratio >= AppConstants.masteryRatio;
+
+  double thetaFraction(double theta, {double minFraction = 0.0}) =>
+      irt.normalizeTheta(theta, minFraction: minFraction);
+
+  NodeProgressInfo nodeProgress(
+    String nodeId, {
+    bool includePrerequisites = false,
+  }) {
+    final ConceptNode? node = graph.node(nodeId);
+    final RemedialSession? sess = sessionFor(nodeId);
+    final double? barValue =
+        sess != null ? sess.score / 100 : latestResult?.nodeMastery[nodeId];
+    return NodeProgressInfo(
+      nodeId: nodeId,
+      node: node,
+      barValue: barValue,
+      isMasteryOk: barValue != null && isMasteryRatioMet(barValue),
+      studied: isStudied(nodeId),
+      passed: sess != null && sess.passed,
+      finished: isFinished(nodeId),
+      locked: !isRouteUnlocked(nodeId),
+      isRoot: latestResult?.rootCauseId != null &&
+          latestResult!.rootCauseId == nodeId,
+      session: sess,
+      prerequisiteTitles: includePrerequisites
+          ? (node?.prerequisites
+                  .map((String p) => graph.node(p)?.shortTitle ?? p)
+                  .toList() ??
+              const <String>[])
+          : const <String>[],
+    );
+  }
+
   bool isStudied(String nodeId) => studiedNodes.contains(nodeId);
 
   Future<void> markStudied(String nodeId) async {

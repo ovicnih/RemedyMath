@@ -1,24 +1,59 @@
-import 'dart:convert';
-import 'dart:io' show File;
-import 'dart:typed_data' show Uint8List;
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../controllers/app_controller.dart';
 import '../../core/app_colors.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
+import '../../core/neo_page_route.dart';
 import '../../models/models.dart';
 import '../../services/profile_image_service.dart';
-import 'crop_page.dart';
 import '../widgets/common.dart';
+import 'crop_page.dart';
 
-/// Halaman Pengaturan: Profil dan Logout.
-class SettingsPage extends StatelessWidget {
+part 'settings_sections.dart';
+
+/// Halaman Pengaturan: editor profil lokal dan keluar akun.
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final GlobalKey<_ProfileFormState> _formKey = GlobalKey<_ProfileFormState>();
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    final bool next = notification.metrics.pixels > 4;
+    if (next != _scrolled) {
+      setState(() => _scrolled = next);
+    }
+    return false;
+  }
+
+  Future<void> _confirmLogout(BuildContext context, AppController c) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => const _ConfirmActionDialog(
+        title: 'Konfirmasi Logout',
+        message: 'Yakin ingin keluar? Semua data lokal akan dihapus dan '
+            'kamu akan kembali ke halaman Onboarding.',
+        confirmLabel: 'Logout',
+        confirmColor: AppColors.accentPink,
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      await c.resetAll();
+      if (context.mounted) {
+        Navigator.of(context).popUntil((Route<dynamic> r) => r.isFirst);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,97 +61,51 @@ class SettingsPage extends StatelessWidget {
     final UserProfile? profile = c.profile;
 
     return Scaffold(
-      appBar: remediAppBar(context, 'Pengaturan', showBack: true),
+      backgroundColor: AppColors.background,
+      appBar: remediAppBar(
+        context,
+        'Pengaturan',
+        showBack: true,
+        showBorder: _scrolled,
+        disableProfileTap: true,
+      ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSizes.spaceLg,
-            AppSizes.spaceLg,
-            AppSizes.spaceLg,
-            AppSizes.spaceXl,
-          ),
-          children: <Widget>[
-            _ProfileForm(profile: profile),
-            const SizedBox(height: AppSizes.spaceXl),
-
-            // Logout Section
-            const SectionTitle(
-              'Akun',
-              icon: Icons.logout_outlined,
-              style: AppTextStyles.titleMd,
-            ),
-            const SizedBox(height: AppSizes.spaceMd),
-            NeoCard(
-              color: AppColors.accentPink,
-              padding: const EdgeInsets.all(AppSizes.spaceXl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.spaceLg,
+                  AppSizes.spaceSm,
+                  AppSizes.spaceLg,
+                  AppSizes.space2xl,
+                ),
                 children: <Widget>[
-                  const Text('Keluar dari akun', style: AppTextStyles.titleMd),
-                  const SizedBox(height: AppSizes.spaceSm),
-                  const Text(
-                    'Semua data profil, riwayat tes, dan progres remedial '
-                        'akan dihapus dari perangkat ini. Tindakan ini tidak '
-                        'dapat dibatalkan.',
-                    style: AppTextStyles.bodyMd,
-                  ),
+                  const NeoReveal(index: 0, child: _SettingsMasthead()),
+                  const SizedBox(height: AppSizes.spaceMd),
+                  _ProfileForm(key: _formKey, profile: profile),
                   const SizedBox(height: AppSizes.spaceLg),
-                  NeoButton(
-                    expand: true,
-                    color: AppColors.surface,
-                    icon: Icons.logout,
-                    label: 'Logout',
-                    onPressed: () => _confirmLogout(context, c),
+                  NeoReveal(
+                    index: 3,
+                    child: _LogoutCard(
+                      onLogout: () => _confirmLogout(context, c),
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
-  }
-
-  Future<void> _confirmLogout(BuildContext context, AppController c) async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Konfirmasi Logout'),
-        content: const Text(
-          'Yakin ingin keluar? Semua data lokal akan dihapus dan '
-              'kamu akan kembali ke halaman Onboarding.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.accentPink),
-            child: const Text('Logout'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && context.mounted) {
-      await c.resetAll();
-      if (context.mounted) {
-        // Audit §9: `resetAll()` membuat `profile == null`, sehingga `home` di
-        // `main.dart` berganti ke Onboarding otomatis via `notifyListeners`.
-        // Cukup bersihkan halaman yang ditumpuk di atasnya (Pengaturan,
-        // kuis, dsb.) — JANGAN mendorong Onboarding baru agar tidak
-        // tertumpuk dan navigasi tidak berjalan dua kali.
-        Navigator.of(context).popUntil((Route<dynamic> r) => r.isFirst);
-      }
-    }
   }
 }
 
-/// Form profil dengan validasi nama wajib diisi.
 class _ProfileForm extends StatefulWidget {
-  const _ProfileForm({required this.profile});
+  const _ProfileForm({super.key, required this.profile});
   final UserProfile? profile;
 
   @override
@@ -124,272 +113,324 @@ class _ProfileForm extends StatefulWidget {
 }
 
 class _ProfileFormState extends State<_ProfileForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _classController = TextEditingController();
-  final _schoolController = TextEditingController();
-  String? _photoPath;
-  final _picker = ImagePicker();
+  static const List<String> _defaultClasses = <String>[
+    'SMA Kelas 10',
+    'SMA Kelas 11',
+    'SMA Kelas 12',
+  ];
+
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _schoolController = TextEditingController();
+  final ValueNotifier<String> _selectedClass = ValueNotifier<String>(
+    'SMA Kelas 10',
+  );
+  final ValueNotifier<String?> _photoPath = ValueNotifier<String?>(null);
+
+  bool _pickingPhoto = false;
+  bool _saving = false;
+  bool _submitted = false;
+  late List<String> _classOptions;
 
   @override
   void initState() {
     super.initState();
-    final p = widget.profile;
-    if (p != null) {
-      _nameController.text = p.name;
-      _classController.text = p.className;
-      _schoolController.text = p.school;
-      _photoPath = p.photoPath;
+    _syncFromProfile(widget.profile);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProfileForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile?.photoPath != widget.profile?.photoPath) {
+      _photoPath.value = widget.profile?.photoPath;
     }
+    if (oldWidget.profile != widget.profile && !_hasUnsavedChanges) {
+      _syncFromProfile(widget.profile);
+    }
+  }
+
+  void _syncFromProfile(UserProfile? p) {
+    final String cls =
+        (p?.className.trim().isNotEmpty ?? false)
+            ? p!.className.trim()
+            : _defaultClasses.first;
+    _classOptions = _defaultClasses.contains(cls)
+        ? List<String>.from(_defaultClasses)
+        : <String>[cls, ..._defaultClasses];
+    _nameController.text = p?.name ?? '';
+    _schoolController.text = p?.school ?? '';
+    _selectedClass.value = cls;
+    _photoPath.value = p?.photoPath;
+  }
+
+  bool get _hasUnsavedChanges {
+    final UserProfile? p = widget.profile;
+    if (p == null) {
+      return _nameController.text.trim().isNotEmpty ||
+          _schoolController.text.trim().isNotEmpty ||
+          _photoPath.value != null;
+    }
+    return _nameController.text.trim() != p.name.trim() ||
+        _selectedClass.value.trim() != p.className.trim() ||
+        _schoolController.text.trim() != p.school.trim() ||
+        _photoPath.value != p.photoPath;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _classController.dispose();
     _schoolController.dispose();
+    _selectedClass.dispose();
+    _photoPath.dispose();
     super.dispose();
   }
 
   Future<void> _pickImage() async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.gallery,
-      // Pra-skala native kecil agar layar crop dan decode lokal ringan;
-      // hasil akhir tetap 512x512, cukup untuk avatar tajam.
-      maxWidth: 2048,
-      maxHeight: 2048,
-      imageQuality: 90,
-    );
-    if (image == null || !mounted) return;
-    final List<int> raw = await image.readAsBytes();
-    if (!mounted) return;
-    Uint8List? result;
+    if (_pickingPhoto) return;
+    setState(() => _pickingPhoto = true);
     try {
-      // 8R.2: layar crop interaktif — pengguna memilih area 1:1.
-      result = await Navigator.of(context).push<Uint8List>(
-        MaterialPageRoute<Uint8List>(
-          builder: (_) => CropPage(rawBytes: raw),
+      final PickedProfilePhoto? picked =
+          await ProfileImageService.pickFromGallery();
+      if (picked == null || !mounted) return;
+
+      final Uint8List? cropped = await Navigator.of(context).push<Uint8List>(
+        NeoPageRoute<Uint8List>(
+          style: NeoRouteStyle.slideUp,
+          fullscreenDialog: true,
+          builder: (_) => CropPage(rawBytes: picked.rawBytes),
         ),
       );
-    } on ArgumentError {
-      // Format tak dikenali → layar crop gagal; jatuh ke gambar mentah.
-      result = null;
-    }
-    if (!mounted) return;
-    try {
-      final Uint8List square =
-          result ?? ProfileImageService.cropSquare(raw);
-      if (kIsWeb) {
-        setState(() => _photoPath = base64Encode(square));
-      } else {
-        final String outPath = ProfileImageService.croppedFilePath(image.path);
-        final File outFile = File(outPath);
-        await outFile.writeAsBytes(square);
-        try {
-          await FileImage(outFile).evict();
-        } catch (_) {}
-        setState(() => _photoPath = outPath);
-      }
-    } on ArgumentError {
-      // Format gambar tidak dikenali: pakai hasil picker apa adanya agar
-      // pilihan pengguna tidak hilang.
+
+      // Pengguna menekan Batal atau Kembali pada CropPage → jangan ubah foto.
+      if (cropped == null || !mounted) return;
+
+      final String? previousPath = _photoPath.value;
+      final String path = await ProfileImageService.persistCroppedBytes(
+        bytes: cropped,
+        originalPath: picked.originalPath,
+      );
       if (!mounted) return;
-      if (kIsWeb) {
-        setState(() => _photoPath = base64Encode(raw));
-      } else {
-        setState(() => _photoPath = image.path);
+      if (previousPath != null && previousPath != path) {
+        await ProfileImageService.evictCachedPath(previousPath);
       }
+      await ProfileImageService.evictCachedPath(path);
+      if (!mounted) return;
+
+      final AppController c = context.read<AppController>();
+      final UserProfile base = c.profile ??
+          UserProfile(
+            name: _nameController.text.trim().isNotEmpty
+                ? _nameController.text.trim()
+                : 'Siswa',
+            className: _selectedClass.value,
+            school: _schoolController.text.trim(),
+          );
+      _photoPath.value = path;
+      await c.saveProfile(base.copyWith(photoPath: path));
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto profil diperbarui')),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memuat gambar dari perangkat.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
     }
   }
 
   Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    final AppController c = context.read<AppController>();
-    final UserProfile updated = UserProfile(
-      name: _nameController.text.trim(),
-      className: _classController.text.trim(),
-      school: _schoolController.text.trim(),
-      photoPath: _photoPath,
-    );
-
-    if (_photoPath != null && !kIsWeb) {
-      try {
-        await FileImage(File(_photoPath!)).evict();
-      } catch (_) {}
-    }
-
-    await c.saveProfile(updated);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil disimpan')),
+    if (!_submitted) setState(() => _submitted = true);
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      final AppController c = context.read<AppController>();
+      final String? photo = _photoPath.value;
+      final UserProfile updated = UserProfile(
+        name: _nameController.text.trim(),
+        className: _selectedClass.value,
+        school: _schoolController.text.trim(),
+        photoPath: photo,
       );
+      await ProfileImageService.evictCachedPath(photo);
+      await c.saveProfile(updated);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profil disimpan')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal menyimpan perubahan profil.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _handlePopInvoked(bool didPop, Object? _) async {
+    if (didPop || !mounted) return;
+    final bool? discard = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => const _ConfirmActionDialog(
+        title: 'Buang perubahan?',
+        message:
+            'Ada perubahan profil yang belum disimpan. Keluar tanpa menyimpan?',
+        confirmLabel: 'Buang',
+        confirmColor: AppColors.accentYellow,
+      ),
+    );
+    if (discard == true && mounted) {
+      _syncFromProfile(widget.profile);
+      Navigator.of(context).pop();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final String displayName = _nameController.text.trim().isNotEmpty
-        ? _nameController.text.trim()
-        : (widget.profile?.name ?? 'Siswa');
-    final String displayClass = _classController.text.trim().isNotEmpty
-        ? _classController.text.trim()
-        : (widget.profile?.className ?? 'SMA Kelas 10');
+    final Listenable formSignals = Listenable.merge(<Listenable>[
+      _nameController,
+      _schoolController,
+      _selectedClass,
+      _photoPath,
+    ]);
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          // Lime Bento Profile Banner
-          NeoCard(
-            color: AppColors.accentYellow,
-            padding: const EdgeInsets.all(AppSizes.spaceLg),
-            child: Row(
-              children: <Widget>[
-                Stack(
-                  children: <Widget>[
-                    ProfileAvatar(
-                      initials: _nameController.text.isNotEmpty
-                          ? _nameController.text
-                              .trim()
-                              .split(RegExp(r'\s+'))
-                              .first[0]
-                              .toUpperCase()
-                          : (widget.profile?.initials ?? '?'),
-                      size: 76,
-                      photoPath: _photoPath,
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: InkWell(
-                        onTap: _pickImage,
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.ink,
-                              width: AppSizes.borderThin,
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt_outlined,
-                            size: 16,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+    return ListenableBuilder(
+      listenable: formSignals,
+      builder: (BuildContext context, Widget? formCard) {
+        final bool dirty = _hasUnsavedChanges;
+        final String displayName = _nameController.text.trim().isNotEmpty
+            ? _nameController.text.trim()
+            : (widget.profile?.name ?? 'Siswa');
+        final String displayClass = _selectedClass.value;
+        final String liveInitials = ProfileImageService.safeInitials(
+          _nameController.text,
+          fallback: widget.profile?.initials ?? '?',
+        );
+
+        return PopScope(
+          canPop: !dirty && !_saving,
+          onPopInvokedWithResult: _handlePopInvoked,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              NeoReveal(
+                index: 1,
+                child: _ProfileHeroCard(
+                  displayName: displayName,
+                  displayClass: displayClass,
+                  initials: liveInitials,
+                  photoPath: _photoPath.value,
+                  pickingPhoto: _pickingPhoto,
+                  onPickImage: _pickImage,
                 ),
-                const SizedBox(width: AppSizes.spaceLg),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.titleLg,
-                      ),
-                      const SizedBox(height: AppSizes.spaceXs),
-                      Text(
-                        displayClass,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodyMd,
-                      ),
-                      const SizedBox(height: AppSizes.spaceSm),
-                      const Pill(
-                        label: 'Tersimpan lokal',
-                        icon: Icons.lock_outline,
-                        background: AppColors.surface,
-                        bordered: true,
-                      ),
-                    ],
-                  ),
-                ),
+              ),
+              if (dirty) ...<Widget>[
+                const SizedBox(height: AppSizes.spaceSm),
+                const _UnsavedChangesBanner(),
               ],
-            ),
+              const SizedBox(height: AppSizes.spaceLg),
+              formCard!,
+            ],
           ),
-          const SizedBox(height: AppSizes.spaceLg),
-
-          // Form Edit Profil
-          NeoCard(
-            borderWidth: AppSizes.borderThin,
-            padding: const EdgeInsets.all(AppSizes.spaceXl),
+        );
+      },
+      child: NeoReveal(
+        index: 2,
+        child: NeoCard(
+          color: AppColors.surface,
+          padding: const EdgeInsets.all(AppSizes.spaceLg),
+          child: Form(
+            key: _formKey,
+            autovalidateMode: _submitted
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: EyebrowLabel(label: 'Edit Profil'),
+                const SectionTitle(
+                  'Edit Profil',
+                  icon: Icons.badge_outlined,
+                  iconBackground: AppColors.surfaceWarm,
                 ),
                 const SizedBox(height: AppSizes.spaceMd),
-
-                // Nama (wajib)
                 TextFormField(
                   controller: _nameController,
                   textInputAction: TextInputAction.next,
+                  textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     labelText: 'Nama Lengkap *',
                     hintText: 'Masukkan nama',
-                    prefixIcon: Icon(Icons.person_outline),
+                    prefixIcon: Icon(Icons.person_outline_rounded),
                   ),
-                  validator: (value) {
+                  validator: (String? value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Nama wajib diisi';
                     }
                     return null;
                   },
-                  textCapitalization: TextCapitalization.words,
                 ),
                 const SizedBox(height: AppSizes.spaceMd),
-
-                // Kelas
-                TextFormField(
-                  controller: _classController,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Kelas',
-                    hintText: 'Contoh: SMA Kelas 10',
-                    prefixIcon: Icon(Icons.class_outlined),
-                  ),
-                  textCapitalization: TextCapitalization.words,
+                ValueListenableBuilder<String>(
+                  valueListenable: _selectedClass,
+                  builder: (BuildContext context, String currentClass, _) {
+                    return DropdownButtonFormField<String>(
+                      value: currentClass,
+                      isExpanded: true,
+                      style: AppTextStyles.bodyLg,
+                      decoration: const InputDecoration(
+                        labelText: 'Kelas',
+                        prefixIcon: Icon(Icons.class_outlined),
+                      ),
+                      items: _classOptions
+                          .map(
+                            (String k) => DropdownMenuItem<String>(
+                              value: k,
+                              child: Text(k, style: AppTextStyles.bodyLg),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: _saving
+                          ? null
+                          : (String? v) {
+                              if (v != null) _selectedClass.value = v;
+                            },
+                    );
+                  },
                 ),
                 const SizedBox(height: AppSizes.spaceMd),
-
-                // Sekolah
                 TextFormField(
                   controller: _schoolController,
                   textInputAction: TextInputAction.done,
+                  textCapitalization: TextCapitalization.words,
                   onFieldSubmitted: (_) => _saveProfile(),
                   decoration: const InputDecoration(
                     labelText: 'Asal Sekolah',
                     hintText: 'Nama sekolah',
                     prefixIcon: Icon(Icons.school_outlined),
                   ),
-                  textCapitalization: TextCapitalization.words,
                 ),
                 const SizedBox(height: AppSizes.spaceLg),
-
-                // Simpan
                 NeoButton(
                   expand: true,
-                  icon: Icons.save_outlined,
-                  label: 'Simpan Profil',
-                  onPressed: _saveProfile,
+                  color: AppColors.accentYellow,
+                  icon: _saving ? null : Icons.save_outlined,
+                  label: _saving ? 'Menyimpan...' : 'Simpan Profil',
+                  onPressed: _saving ? null : _saveProfile,
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

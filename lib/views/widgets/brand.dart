@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -8,10 +9,10 @@ import 'package:provider/provider.dart';
 import '../../controllers/app_controller.dart';
 import '../../core/app_assets.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
-import '../../views/pages/settings_page.dart';
-import 'pill.dart';
+import 'app_header.dart';
 
 /// Logo aplikasi: kotak 40×40 dengan glif sigma.
 ///
@@ -61,37 +62,46 @@ class AppLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final int cacheWidth =
         (size * MediaQuery.devicePixelRatioOf(context)).round();
-    return SizedBox(
-      width: size,
-      height: size,
-      // 8S.1: logo baru (lime #E2F16D + charcoal #1A1A1A) sudah punya bingkai
-      // rounded-square sendiri, jadi dirender penuh tanpa border ganda.
-      // Bila aset gagal dimuat, jatuh kembali ke kotak kuning berglif 'Σ'.
-      child: Image.asset(
-        logoPath,
+    final BorderRadius radius = AppSizes.radius(AppSizes.radiusChip);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: shadowed ? AppSizes.shadowLogoOffset : null,
+      ),
+      child: SizedBox(
         width: size,
         height: size,
-        fit: BoxFit.contain,
-        cacheWidth: cacheWidth,
-        errorBuilder: (_, __, ___) => Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.accentYellow,
-            borderRadius: AppSizes.radius(AppSizes.radiusCard),
-            border: bordered
-                ? Border.all(
-                    color: AppColors.ink,
-                    width: AppSizes.borderThick,
-                  )
-                : null,
-            boxShadow: shadowed ? AppSizes.shadowLogoOffset : null,
-          ),
-          child: Text(
-            'Σ',
-            style: AppTextStyles.mathDisplay.copyWith(
-              fontSize: size * 0.55,
+        // 8S.1: logo baru (lime #E2F16D + charcoal #1A1A1A) sudah punya bingkai
+        // rounded-square sendiri; shadow tetap diterapkan untuk hero mark.
+        // Bila aset gagal dimuat, jatuh kembali ke kotak kuning berglif 'Σ'.
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Image.asset(
+            logoPath,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            cacheWidth: cacheWidth,
+            errorBuilder: (_, __, ___) => Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.accentYellow,
+                borderRadius: radius,
+                border: bordered
+                    ? Border.all(
+                        color: AppColors.ink,
+                        width: AppSizes.borderThick,
+                      )
+                    : null,
+              ),
+              child: Text(
+                'Σ',
+                style: AppTextStyles.mathDisplay.copyWith(
+                  fontSize: size * 0.55,
+                ),
+              ),
             ),
           ),
         ),
@@ -113,7 +123,12 @@ class ProfileAvatar extends StatelessWidget {
     this.size = 36,
     this.photoPath,
     this.onTap,
+    this.semanticLabel,
+    this.heroTag,
   });
+
+  /// Tag Hero bersama antara header dan kartu profil Pengaturan.
+  static const Object heroTagProfile = 'remedy-profile-avatar';
 
   /// Inisial profil. Kalau `null`, dibaca dari [AppController].
   final String? initials;
@@ -127,6 +142,12 @@ class ProfileAvatar extends StatelessWidget {
 
   /// Callback saat avatar diketuk (mis. buka halaman Pengaturan).
   final VoidCallback? onTap;
+
+  /// Label aksesibilitas tombol avatar untuk screen reader.
+  final String? semanticLabel;
+
+  /// Tag Hero opsional untuk shared-element transition menuju Pengaturan.
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -167,19 +188,53 @@ class ProfileAvatar extends StatelessWidget {
       child = _initialsWidget(resolved);
     }
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(size / 2),
-      child: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: hasPhoto ? Colors.transparent : AppColors.accentPink,
-          shape: BoxShape.circle,
-          border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
+    final Widget rawAvatarBox = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: hasPhoto ? Colors.transparent : AppColors.accentPink,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
+      ),
+      child: child,
+    );
+
+    final Widget avatarBox = heroTag == null
+        ? rawAvatarBox
+        : HeroMode(
+            enabled: !AppMotion.isReduced(context),
+            child: Hero(
+              tag: heroTag!,
+              child: Material(
+                type: MaterialType.transparency,
+                child: rawAvatarBox,
+              ),
+            ),
+          );
+
+    if (onTap == null) {
+      return Semantics(
+        label: semanticLabel ?? 'Avatar profil $resolved',
+        child: InkWell(
+          onTap: null,
+          borderRadius: BorderRadius.circular(size / 2),
+          child: avatarBox,
         ),
-        child: child,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: semanticLabel ?? 'Pengaturan profil',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(widthFactor: 1, heightFactor: 1, child: avatarBox),
+        ),
       ),
     );
   }
@@ -208,28 +263,28 @@ class ProfileAvatar extends StatelessWidget {
 
   Widget _initialsWidget(String text) => Text(
         text,
-        style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w900),
+        style: AppTextStyles.caption.copyWith(
+          fontSize: (size * 0.34).clamp(11.0, 26.0),
+          fontWeight: FontWeight.w900,
+        ),
       );
 }
 
-/// AppBar standar.
-///
-/// ## Rencana
-///
-/// Bentuk `AppHeader` sudah sama persis dengan desain, tapi `AppBar`
-/// Material masih membungkus isinya dengan tinggi toolbar 64 px dan
-/// tombol kembali native. Pemindahan penuh ke `AppHeader` adalah
-/// pekerjaan Tahap 4, jadi fungsi ini masih dipakai sembilan halaman
-/// sebagai `Scaffold.appBar` sampai call site-nya siap.
+/// AppBar editorial standar yang selaras dengan [AppHeader].
 PreferredSizeWidget remediAppBar(
   BuildContext context,
   String subtitle, {
   bool showBack = false,
+  bool showBorder = false,
 
   /// `true` saat kuis berlangsung: avatar tetap terlihat dan dapat
   /// ditekan, tetapi menampilkan pesan pembatasan, bukan membuka
   /// Pengaturan (audit §4). Timer dan jawaban kuis tidak tersentuh.
   bool profileLocked = false,
+
+  /// `true` saat sudah berada di [SettingsPage] agar avatar tidak mendorong
+  /// halaman pengaturan secara berulang.
+  bool disableProfileTap = false,
 }) {
   final String kelas = context.select<AppController, String>(
     (AppController c) => c.profile?.className ?? 'SMA Kelas 10',
@@ -239,50 +294,26 @@ PreferredSizeWidget remediAppBar(
   final String? photoPath = context.select<AppController, String?>(
     (AppController c) => c.profile?.photoPath,
   );
+  final double textScale =
+      MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.45);
+  final double toolbarHeight = math.max(88.0, 80.0 * textScale);
+
   return AppBar(
-    automaticallyImplyLeading: showBack,
-    titleSpacing: showBack ? 0 : 16,
-    toolbarHeight: 64,
-    title: Row(
-      children: <Widget>[
-        if (!showBack) ...<Widget>[
-          const AppLogo(),
-          const SizedBox(width: AppSizes.spaceMd),
-        ],        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Text(AppLogo.brandName, style: AppTextStyles.titleLg),
-              Text(
-                subtitle,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.labelMd,
-              ),
-            ],
-          ),
-        ),
-      ],
+    backgroundColor: AppColors.background,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    automaticallyImplyLeading: false,
+    titleSpacing: 0,
+    toolbarHeight: toolbarHeight,
+    title: NeoTopBar(
+      subtitle: subtitle,
+      className: kelas,
+      photoPath: photoPath,
+      showBack: showBack,
+      elevated: showBorder,
+      profileLocked: profileLocked,
+      disableProfileTap: disableProfileTap,
     ),
-    actions: <Widget>[
-      Center(child: Pill(label: kelas)),
-      const SizedBox(width: AppSizes.spaceSm),
-      ProfileAvatar(
-        photoPath: photoPath,
-        onTap: profileLocked
-            ? () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Profil tidak dapat diakses selama kuis berlangsung. '
-                      'Selesaikan kuis terlebih dahulu.',
-                    ),
-                  ),
-                )
-            : () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                      builder: (_) => const SettingsPage()),
-                ),
-      ),
-      const SizedBox(width: AppSizes.spaceLg),
-    ],
   );
 }

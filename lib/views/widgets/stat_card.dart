@@ -55,8 +55,14 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isNeutralSurface = color == AppColors.surface ||
+        color == AppColors.surfaceWarm ||
+        color == AppColors.background;
+    final Color labelColor =
+        isNeutralSurface ? AppColors.inkMuted : AppColors.ink;
+
     return Container(
-      padding: const EdgeInsets.all(AppSizes.spaceLg),
+      padding: const EdgeInsets.all(AppSizes.spaceMd),
       decoration: BoxDecoration(
         color: color,
         borderRadius: AppSizes.radius(AppSizes.radiusCard),
@@ -72,9 +78,6 @@ class StatCard extends StatelessWidget {
             const SizedBox(height: AppSizes.spaceXs),
           ],
           FittedBox(
-            // `FittedBox` + `maxLines: 1` supaya `−0.80` atau `100%` yang
-            // panjang tetap muat di kartu selebar ~1/3 layar tanpa
-            // memaksa kartu ikut melebar.
             fit: BoxFit.scaleDown,
             child: Text(
               value,
@@ -88,7 +91,8 @@ class StatCard extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: labelStyle ?? AppTextStyles.labelSm,
+            style: labelStyle ??
+                AppTextStyles.labelSm.copyWith(color: labelColor),
           ),
         ],
       ),

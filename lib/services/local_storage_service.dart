@@ -16,7 +16,12 @@ class LocalStorageService {
 
   UserProfile? loadProfile() {
     final String? s = _p.getString(AppConstants.keyProfile);
-    return s == null ? null : UserProfile.fromJson(jsonDecode(s) as Map<String, dynamic>);
+    if (s == null) return null;
+    try {
+      return UserProfile.fromJson(jsonDecode(s) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> saveProfile(UserProfile p) =>
@@ -35,14 +40,28 @@ class LocalStorageService {
   Future<void> saveLatestResult(DiagnosticResult r) =>
       _p.setString(AppConstants.keyLatestResult, jsonEncode(r.toJson()));
 
-  List<RemedialSession> loadSessions() => _list(AppConstants.keySessions)
-      .map(RemedialSession.fromJson)
-      .toList();
+  List<RemedialSession> loadSessions() {
+    final List<RemedialSession> out = <RemedialSession>[];
+    for (final Map<String, dynamic> item in _list(AppConstants.keySessions)) {
+      try {
+        out.add(RemedialSession.fromJson(item));
+      } catch (_) {}
+    }
+    return out;
+  }
 
   Future<void> saveSessions(List<RemedialSession> l) => _p.setString(
       AppConstants.keySessions, jsonEncode(l.map((e) => e.toJson()).toList()));
 
-  List<ThetaPoint> loadHistory() => _list(_keyHistory).map(ThetaPoint.fromJson).toList();
+  List<ThetaPoint> loadHistory() {
+    final List<ThetaPoint> out = <ThetaPoint>[];
+    for (final Map<String, dynamic> item in _list(_keyHistory)) {
+      try {
+        out.add(ThetaPoint.fromJson(item));
+      } catch (_) {}
+    }
+    return out;
+  }
 
   Future<void> saveHistory(List<ThetaPoint> l) =>
       _p.setString(_keyHistory, jsonEncode(l.map((e) => e.toJson()).toList()));
@@ -69,7 +88,9 @@ class LocalStorageService {
     final String? s = _p.getString(key);
     if (s == null) return <Map<String, dynamic>>[];
     try {
-      return (jsonDecode(s) as List<dynamic>).cast<Map<String, dynamic>>();
+      final Object? decoded = jsonDecode(s);
+      if (decoded is! List<dynamic>) return <Map<String, dynamic>>[];
+      return decoded.whereType<Map<String, dynamic>>().toList();
     } catch (_) {
       return <Map<String, dynamic>>[];
     }

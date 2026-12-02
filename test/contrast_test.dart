@@ -52,16 +52,21 @@ const List<Color> _accents = <Color>[
   AppColors.accentBlue,
   AppColors.accentPink,
   AppColors.accentGreen,
+  AppColors.accentViolet,
+  AppColors.accentPeach,
 ];
 
 /// Semua latar yang boleh dipakai sebagai latar teks.
 const List<Color> _surfaces = <Color>[
   AppColors.background,
   AppColors.surface,
+  AppColors.surfaceWarm,
   AppColors.accentYellow,
   AppColors.accentBlue,
   AppColors.accentPink,
   AppColors.accentGreen,
+  AppColors.accentViolet,
+  AppColors.accentPeach,
 ];
 
 /// Semua token tipografi. Dicek satu per satu supaya tidak ada token
@@ -137,6 +142,22 @@ void main() {
         contrastRatio(AppColors.radioBorder, AppColors.surface),
         greaterThanOrEqualTo(3.0),
       );
+    });
+
+    test('inkMuted lolos ambang AA 4.5 di atas background, surface, dan surfaceWarm',
+        () {
+      for (final Color bg in const <Color>[
+        AppColors.background,
+        AppColors.surface,
+        AppColors.surfaceWarm,
+      ]) {
+        expect(
+          contrastRatio(AppColors.inkMuted, bg),
+          greaterThanOrEqualTo(4.5),
+          reason:
+              'inkMuted di atas ${_hex(bg)} = ${contrastRatio(AppColors.inkMuted, bg).toStringAsFixed(2)}',
+        );
+      }
     });
   });
 

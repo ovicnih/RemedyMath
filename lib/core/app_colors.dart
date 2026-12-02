@@ -1,58 +1,46 @@
 import 'package:flutter/material.dart';
 
-/// Palet warna RemedyMath — gaya neobrutalism.
+/// Palet warna RemedyMath — gaya #77 Neo-Brutalism (Mobile) × Bento Box Grid.
 ///
-/// Delapan warna, tanpa variasi, tanpa gradien. Nilai final; lihat
-/// [UI-REFERENCE.md](UI-REFERENCE.md) §5.1.
-///
-/// Ciri palet ini: latar krem hangat, permukaan putih, tinta hampir
-/// hitam, lalu empat warna aksen. Aksen hanya dipakai pada elemen kecil
-/// seperti badge, pill, dan bar — bukan pada blok besar.
-///
-/// Mode gelap tidak dipergunakan. Alasannya teknis: warna aksen sangat
-/// jenuh sementara tinta hampir hitam, sehingga pada latar gelap
-/// bayangan tajam hilang dan kartu kehilangan bentuknya.
-///
-/// Token lama Material 3 indigo **sudah dihapus**, bukan dialias.
-/// Lihat PLANNING.md §6 untuk daftar lengkap perubahan.
-///
-/// Nilai di bawah mengikuti tabel pemetaan [DESIGN-AUDIT.md] §4. Enam
-/// token berubah dari palet sebelumnya; `surface` dan `radioBorder`
-/// sudah sama dengan spesifikasi.
+/// Latar krem hangat `#FFFDF5`, permukaan putih kontras, tinta hampir hitam
+/// `#141414`, serta aksen pop-art hangat yang dikontrol agar tetap nyaman
+/// dibaca dan memenuhi kontras WCAG AA (`test/contrast_test.dart`).
 class AppColors {
   const AppColors._();
 
-  /// Latar aplikasi — krem hangat.
-  static const Color background = Color(0xFFF6F5F1);
+  /// Latar aplikasi — krem hangat (Neo-Brutalism Mobile).
+  static const Color background = Color(0xFFFFFDF5);
 
-  /// Kartu, header, track progress, tombol sekunder.
+  /// Kartu utama, tombol sekunder, track progress aktif.
   static const Color surface = Color(0xFFFFFFFF);
 
-  /// Semua teks, semua border, semua bayangan.
-  static const Color ink = Color(0xFF1A1A1A);
+  /// Permukaan sekunder hangat untuk strip ringkasan, slot kosong, dan track.
+  static const Color surfaceWarm = Color(0xFFF5F0E1);
 
-  /// Logo, nav pill aktif, eyebrow, CTA utama, isi progress bar.
-  ///
-  /// Dipilih `#E2F16D` dan bukan `#FFEE00` (keputusan §6.1): versi kuning
-  /// murni menghasilkan kesan fluorescent di layar terang.
-  static const Color accentYellow = Color(0xFFE2F16D);
+  /// Tinta utama — seluruh teks token, border tegas, dan bayangan tajam.
+  static const Color ink = Color(0xFF141414);
 
-  /// Avatar, titik wordmark, kartu ajakan, kartu "perlu".
-  static const Color accentPink = Color(0xFFFF69B4);
+  /// Tinta sekunder hangat untuk metadata & subjudul (rasio 7.92:1 vs krem).
+  static const Color inkMuted = Color(0xFF52504A);
 
-  /// Badge kelas, kartu IRT, kartu video, kartu pengajar.
-  static const Color accentBlue = Color(0xFF70B2FF);
+  /// Kuning mentega pop-art — hero CTA, nav aktif, eyebrow utama.
+  static const Color accentYellow = Color(0xFFFFD93D);
 
-  /// Timer, petunjuk, kartu kunci, kartu tuntas.
-  ///
-  /// Token ini **tidak boleh dipakai sebagai warna teks** di mana pun:
-  /// kontrasnya terhadap `background` hanya 1.20, di bawah ambang 3.0.
-  /// Pakai sebagai warna latar dan biarkan teksnya `ink`.
-  static const Color accentGreen = Color(0xFFA3F3B6);
+  /// Coral-pink hangat — avatar, titik wordmark, kartu akar masalah.
+  static const Color accentPink = Color(0xFFFF7A8A);
 
-  /// Border radio tidak aktif **saja**. Tidak dipakai untuk kartu.
-  ///
-  /// Dipertahankan (keputusan §6.6): abu-abu netral, bukan warna aksen.
-  /// Menggantinya dengan tinta membuat pilihan aktif tidak terbaca.
-  static const Color radioBorder = Color(0xFF767676);
+  /// Biru langit editorial — kartu IRT θ, metrik analitik.
+  static const Color accentBlue = Color(0xFF80C4FF);
+
+  /// Hijau mint segar — ketuntasan, timer normal, solusi tepat.
+  static const Color accentGreen = Color(0xFF7EE8A8);
+
+  /// Ungu lembut — stiker kelas, kartu skor ringkas, badge info.
+  static const Color accentViolet = Color(0xFFC4B5FD);
+
+  /// Persik hangat — kartu equalizer IRT θ di masonry Bento.
+  static const Color accentPeach = Color(0xFFFFD8B8);
+
+  /// Border radio tidak aktif saja (kontras >= 3.0 terhadap surface).
+  static const Color radioBorder = Color(0xFF6E6A60);
 }

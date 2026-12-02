@@ -1,309 +1,309 @@
 part of 'dashboard_page.dart';
 
-/// Sapaan Swiss ringkas tanpa tombol duplikat.
-class _SwissGreeting extends StatelessWidget {
-  const _SwissGreeting({
+/// Header editorial ringkas dengan tipografi Display dan aksen tanda baca.
+class _EditorialGreeting extends StatelessWidget {
+  const _EditorialGreeting({
     required this.name,
     required this.hasResult,
+    required this.hasRemedial,
   });
 
   final String name;
   final bool hasResult;
+  final bool hasRemedial;
 
   @override
   Widget build(BuildContext context) {
+    final String headline = hasRemedial
+        ? 'Ayo tuntaskan'
+        : (hasResult ? 'Konsep mantap' : 'Siap belajar');
+    final String punctuation = hasResult && !hasRemedial ? '.' : '!';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        Text(
+          'Halo, $name',
+          style: AppTextStyles.labelMd.copyWith(color: AppColors.inkMuted),
+        ),
+        const SizedBox(height: 2),
         Text.rich(
           TextSpan(
             children: <InlineSpan>[
-              TextSpan(text: 'Halo, $name'),
-              const TextSpan(
-                text: '!',
-                style: TextStyle(color: AppColors.accentPink),
+              TextSpan(text: headline),
+              TextSpan(
+                text: punctuation,
+                style:
+                    AppTextStyles.displayLg.copyWith(color: AppColors.accentPink),
               ),
             ],
           ),
           style: AppTextStyles.displayLg,
-        ),
-        const SizedBox(height: AppSizes.spaceXs),
-        Text(
-          hasResult
-              ? 'Lanjutkan rute remedialmu atau cek progres belajar.'
-              : 'Mulai dengan tes diagnostik singkat untuk petakan kelemahanmu.',
-          style: AppTextStyles.bodyMd,
         ),
       ],
     );
   }
 }
 
-/// Satu Hero Bento Card dominan warna Lime (#E2F16D) yang adaptif.
-class _HeroBentoCta extends StatelessWidget {
-  const _HeroBentoCta({
-    required this.result,
-    required this.nextNode,
+/// Hero tunggal untuk pengguna baru (bebas redundansi & placeholder kosong).
+class _EmptyHeroCard extends StatelessWidget {
+  const _EmptyHeroCard({
     required this.questionCount,
     required this.durationMinutes,
     required this.onStartDiagnostic,
-    required this.onOpenRemedial,
   });
 
-  final DiagnosticResult? result;
-  final ConceptNode? nextNode;
   final int questionCount;
   final int durationMinutes;
   final VoidCallback onStartDiagnostic;
-  final VoidCallback? onOpenRemedial;
 
   @override
   Widget build(BuildContext context) {
-    final bool hasRemedial = result != null && nextNode != null;
-    final bool allDone = result != null && nextNode == null;
-
-    final String eyebrow = hasRemedial
-        ? 'Lanjutkan Remedial'
-        : (allDone ? 'Semua Konsep Tuntas' : 'Langkah Pertama');
-    final String title = hasRemedial
-        ? nextNode!.lessonTitle
-        : (allDone
-            ? 'Semua materi dasar sudah dikuasai!'
-            : 'Tes Diagnostik Adaptif');
-    final String subtitle = hasRemedial
-        ? '${nextNode!.keyPoints.length} poin kunci · Video pembelajaran & post-test'
-        : (allDone
-            ? 'Pertahankan penguasaanmu atau ulangi diagnostik untuk evaluasi baru.'
-            : '$questionCount soal pilihan ganda · $durationMinutes menit · Model IRT');
-
     return NeoCard(
       color: AppColors.accentYellow,
+      shadowOffset: AppSizes.shadowArt,
       padding: const EdgeInsets.all(AppSizes.spaceXl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: EyebrowLabel(
-              label: eyebrow,
-              color: AppColors.surface,
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSizes.spaceSm,
+            runSpacing: AppSizes.spaceSm,
+            children: <Widget>[
+              const EyebrowLabel(
+                label: 'Mulai Di Sini',
+                color: AppColors.surface,
+                tilted: true,
+              ),
+              Pill(
+                label: '$questionCount soal · $durationMinutes mnt',
+                background: AppColors.surface,
+                bordered: true,
+              ),
+            ],
           ),
-          const SizedBox(height: AppSizes.spaceMd),
-          Text(title, style: AppTextStyles.titleLg),
-          const SizedBox(height: AppSizes.spaceXs),
-          Text(subtitle, style: AppTextStyles.bodyMd),
+          const SizedBox(height: AppSizes.spaceLg),
+          const Text(
+            'Temukan akar kesulitan matematikamu',
+            style: AppTextStyles.titleLg,
+          ),
+          const SizedBox(height: AppSizes.spaceSm),
+          const Text(
+            'Tes singkat adaptif IRT untuk memetakan penguasaan prasyarat aljabar.',
+            style: AppTextStyles.bodyMd,
+          ),
           const SizedBox(height: AppSizes.spaceLg),
           NeoButton(
             expand: true,
-            color: AppColors.surface,
-            icon: hasRemedial ? Icons.arrow_forward : Icons.play_arrow,
-            label: hasRemedial
-                ? 'Buka Materi Sekarang'
-                : (allDone ? 'Ulangi Diagnostik' : 'Mulai Tes Diagnostik'),
-            onPressed: hasRemedial ? onOpenRemedial : onStartDiagnostic,
+            color: AppColors.ink,
+            foregroundColor: AppColors.surface,
+            icon: Icons.play_arrow_rounded,
+            label: 'Mulai Tes Diagnostik',
+            onPressed: onStartDiagnostic,
           ),
-          if (hasRemedial) ...<Widget>[
-            const SizedBox(height: AppSizes.spaceXs),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onStartDiagnostic,
-                icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('Ulangi diagnostik'),
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 }
 
-/// 2×2 Playful Bento Stat Grid dengan angka besar Swiss Grid.
-class _BentoStatsGrid extends StatelessWidget {
-  const _BentoStatsGrid({
-    required this.controller,
-    required this.result,
-    required this.root,
+/// Baris ringkas 2 kartu putih bersih untuk status awal (tanpa nilai kosong).
+class _EmptySummaryRow extends StatelessWidget {
+  const _EmptySummaryRow({
     required this.passedCount,
     required this.totalNodes,
+    required this.passedRatio,
+    required this.onOpenRemedialTab,
+    required this.onOpenDiagnosticTab,
   });
 
-  final AppController controller;
-  final DiagnosticResult? result;
-  final ConceptNode? root;
   final int passedCount;
   final int totalNodes;
+  final double passedRatio;
+  final VoidCallback onOpenRemedialTab;
+  final VoidCallback onOpenDiagnosticTab;
 
   @override
   Widget build(BuildContext context) {
-    final DiagnosticResult? r = result;
-    final double ratio = totalNodes == 0 ? 0 : passedCount / totalNodes;
-
-    return Column(
-      children: <Widget>[
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: NeoCard(
-                  color: AppColors.accentBlue,
-                  padding: const EdgeInsets.all(AppSizes.spaceLg),
-                  onTap: () => controller.setTab(3),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: _MasteryBentoCard(
+              passedCount: passedCount,
+              totalNodes: totalNodes,
+              passedRatio: passedRatio,
+              onTap: onOpenRemedialTab,
+            ),
+          ),
+          const SizedBox(width: AppSizes.spaceMd),
+          Expanded(
+            child: NeoCard(
+              color: AppColors.surface,
+              padding: const EdgeInsets.all(AppSizes.spaceMd),
+              semanticLabel: 'Peta materi, $totalNodes sub-konsep',
+              onTap: onOpenDiagnosticTab,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Row(
                     children: <Widget>[
-                      const Text('SKOR IRT (θ)', style: AppTextStyles.eyebrow),
-                      const SizedBox(height: AppSizes.spaceSm),
-                      Text(
-                        r == null ? '–' : Formatters.theta(r.theta),
-                        style: AppTextStyles.displayNum,
+                      Expanded(
+                        child: Text('PETA MATERI', style: AppTextStyles.eyebrow),
                       ),
-                      const Spacer(),
-                      const SizedBox(height: AppSizes.spaceXs),
-                      Text(
-                        r == null
-                            ? 'Belum dinilai'
-                            : controller.irt.proficiencyLabel(r.theta),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.labelMd,
+                      _IconStamp(
+                        icon: Icons.hub_outlined,
+                        color: AppColors.accentViolet,
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: AppSizes.spaceMd),
+                  Text(
+                    '$totalNodes sub-konsep',
+                    style: AppTextStyles.titleLg,
+                  ),
+                  const SizedBox(height: AppSizes.spaceSm),
+                  Text(
+                    'Siap dipetakan',
+                    style: AppTextStyles.labelSm.copyWith(
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSizes.spaceMd),
-              Expanded(
-                child: NeoCard(
-                  color: AppColors.accentGreen,
-                  padding: const EdgeInsets.all(AppSizes.spaceLg),
-                  onTap: () => controller.setTab(2),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Text('MATERI TUNTAS', style: AppTextStyles.eyebrow),
-                      const SizedBox(height: AppSizes.spaceSm),
-                      Text(
-                        '$passedCount/$totalNodes',
-                        style: AppTextStyles.displayNum,
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: AppSizes.spaceSm),
-                      NeoProgressBar(
-                        value: ratio,
-                        height: 10,
-                        color: AppColors.accentYellow,
-                      ),
-                    ],
-                  ),
-                ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Masonry asimetris 2 kolom sejajar berbasis minHeight (aman Dynamic Type).
+class _StaggeredBentoCluster extends StatelessWidget {
+  const _StaggeredBentoCluster({
+    required this.controller,
+    required this.result,
+    required this.root,
+    required this.nextNode,
+  });
+
+  final AppController controller;
+  final DiagnosticResult result;
+  final ConceptNode? root;
+  final ConceptNode? nextNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<double> barValues = controller.orderedSubConceptBarValues;
+    final NodeProgressInfo? nextInfo =
+        nextNode == null ? null : controller.nodeProgress(nextNode!.id);
+    final bool isRootNext =
+        root != null && nextNode != null && root!.id == nextNode!.id;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            children: <Widget>[
+              _FocusActionBentoCard(
+                nextNode: nextNode,
+                nextInfo: nextInfo,
+                isRootCause: isRootNext,
+                questionCount: controller.content.diagnosticQuestions.length,
+                durationMinutes: controller.content.durationMinutes,
+                onTap: nextNode != null
+                    ? () => Flows.openRemedial(context, nextNode!.id)
+                    : () => Flows.startDiagnostic(context),
+              ),
+              const SizedBox(height: AppSizes.spaceMd),
+              _ThetaEqualizerBentoCard(
+                theta: result.theta,
+                proficiencyLabel: controller.irt.proficiencyLabel(result.theta),
+                barValues: barValues,
+                masteredCount: controller.masteredCount,
+                totalNodes: controller.totalNodes,
+                onTap: () => controller.setTab(3),
               ),
             ],
           ),
         ),
-        const SizedBox(height: AppSizes.spaceMd),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        const SizedBox(width: AppSizes.spaceMd),
+        Expanded(
+          child: Column(
             children: <Widget>[
-              Expanded(
-                child: NeoCard(
-                  color: root != null ? AppColors.accentPink : AppColors.surface,
-                  borderWidth:
-                      root != null ? AppSizes.borderThick : AppSizes.borderThin,
-                  padding: const EdgeInsets.all(AppSizes.spaceLg),
-                  onTap: root == null
-                      ? null
-                      : () => Flows.openRemedial(context, root!.id),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Text('AKAR MASALAH', style: AppTextStyles.eyebrow),
-                      const SizedBox(height: AppSizes.spaceSm),
-                      Text(
-                        root?.shortTitle ??
-                            (r == null ? 'Belum dicek' : 'Tidak ada'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.titleMd,
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: AppSizes.spaceXs),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              root != null ? 'Buka materi' : 'Siap lanjut',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption,
-                            ),
-                          ),
-                          if (root != null)
-                            const Icon(
-                              Icons.arrow_forward,
-                              size: 14,
-                              color: AppColors.ink,
-                            ),
-                        ],
-                      ),
-                    ],
+              _ScoreRingBentoCard(
+                result: result,
+                onTap: () => Navigator.of(context).push(
+                  NeoPageRoute<void>(
+                    builder: (_) => const DiagnosisResultPage(),
                   ),
                 ),
               ),
-              const SizedBox(width: AppSizes.spaceMd),
-              Expanded(
-                child: NeoCard(
-                  color: AppColors.surface,
-                  borderWidth: AppSizes.borderThin,
-                  padding: const EdgeInsets.all(AppSizes.spaceLg),
-                  onTap: r == null
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const DiagnosisResultPage(),
-                            ),
-                          ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Text('SKOR TERAKHIR', style: AppTextStyles.eyebrow),
-                      const SizedBox(height: AppSizes.spaceSm),
-                      Text(
-                        r == null
-                            ? '–'
-                            : '${Formatters.score(r.accuracy)}/100',
-                        style: AppTextStyles.titleLg,
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: AppSizes.spaceXs),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              r == null
-                                  ? 'Belum ada tes'
-                                  : Formatters.shortDate(r.date),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption,
-                            ),
-                          ),
-                          if (r != null)
-                            const Icon(
-                              Icons.chevron_right,
-                              size: 16,
-                              color: AppColors.ink,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+              const SizedBox(height: AppSizes.spaceMd),
+              _MasteryBentoCard(
+                passedCount: controller.passedCount,
+                totalNodes: controller.totalNodes,
+                passedRatio: controller.passedRatio,
+                onTap: () => controller.setTab(2),
               ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Carousel kartu langkah belajar horizontal (0° sejajar, lebar & tinggi adaptif).
+class _HorizontalRouteStrip extends StatelessWidget {
+  const _HorizontalRouteStrip({
+    required this.controller,
+    required this.result,
+  });
+
+  final AppController controller;
+  final DiagnosticResult? result;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<ConceptNode> nodes = controller.dashboardRouteNodes;
+    final bool hasPath = (result?.learningPath ?? const <String>[]).isNotEmpty;
+    final String heading = hasPath ? 'Rute Belajarmu' : 'Peta Konsep Materi';
+    final String? nextId = controller.nextRemedialNode?.id;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SectionTitle(
+          heading,
+          icon: Icons.route_rounded,
+          iconBackground: AppColors.accentBlue,
+          trailing: TextButton(
+            onPressed: () => controller.setTab(2),
+            child: const Text('Lihat semua'),
+          ),
+        ),
+        const SizedBox(height: AppSizes.spaceMd),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (int i = 0; i < nodes.length; i++) ...<Widget>[
+                _RouteMiniCard(
+                  info: controller.nodeProgress(nodes[i].id),
+                  step: i + 1,
+                  isActiveNext: nextId == nodes[i].id,
+                  onTap: () => Flows.openRemedial(context, nodes[i].id),
+                ),
+                if (i < nodes.length - 1) const SizedBox(width: AppSizes.spaceMd),
+              ],
             ],
           ),
         ),
@@ -320,17 +320,28 @@ class _HistorySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<RemedialSession> recent = controller.sessions.take(3).toList();
+    final List<RemedialSession> recent = controller.recentSessions(3);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const SectionTitle('Riwayat Belajar', icon: Icons.history),
+        SectionTitle(
+          'Riwayat Belajar',
+          icon: Icons.history_rounded,
+          iconBackground: AppColors.accentViolet,
+          trailing: recent.isNotEmpty
+              ? TextButton(
+                  onPressed: () => controller.setTab(3),
+                  child: const Text('Semua'),
+                )
+              : null,
+        ),
         const SizedBox(height: AppSizes.spaceMd),
         if (recent.isEmpty)
           const EmptyState(
-            icon: Icons.history_edu,
+            icon: Icons.history_edu_outlined,
             title: 'Belum ada riwayat sesi',
-            message: 'Sesi post-test remedial yang kamu selesaikan akan tampil di sini.',
+            message:
+                'Sesi post-test remedial yang kamu selesaikan akan tampil di sini.',
           )
         else
           for (final RemedialSession s in recent)

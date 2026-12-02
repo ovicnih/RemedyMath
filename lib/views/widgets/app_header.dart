@@ -1,123 +1,327 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/app_controller.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
+import '../../core/neo_page_route.dart';
 import '../../views/pages/settings_page.dart';
 import 'brand.dart';
 
-/// Header aplikasi: logo + wordmark + badge kelas + avatar.
-///
-/// Bentuknya diputuskan di `DESIGN-AUDIT.md` §6.4a: header **hanya memuat
-/// identitas**, bukan nav pill. Alasannya terukur — empat nav pill +
-/// logo + badge + avatar membutuhkan sekitar 630 dp, sedangkan lebar
-/// Android minimum yang wajar 360 dp. Navigasi tetap di bawah.
-///
-/// Spesifikasi asal: `UI-REFERENCE.md` §4.1 item 1 — bg putih, border
-/// bawah dan samping 3 px `#1A1A1A`, tanpa radius.
-///
-/// ## Ejaan
-///
-/// Wordmark memakai `RemedyMath`, mengikuti nama folder dan
-/// [AppLogo.brandName]. Dokumen `1-Bahan/` menuliskan `RemediMath`; kedua
-/// ejaan masih belum direkonsiliasi. Lihat `DESIGN-AUDIT.md` §11.
-///
-/// ## Titik pink pada wordmark
-///
-/// `RemedyMath` + `.` pink. Satu glyph dua warna tidak bisa pakai `Text`
-/// biasa, jadi memakai `Text.rich` dengan dua `TextSpan`. Pink di sini
-/// aman walau kontrasnya rendah, karena WCAG 1.4.3 mengecualikan
-/// logotype. Lihat `DESIGN-AUDIT.md` §6.5.
+/// Header beranda mengambang bergaya Neo-Brutalism Pill (selaras dengan
+/// floating bottom dock [AppBottomNav]).
 class AppHeader extends StatelessWidget {
-  const AppHeader({super.key, this.showBorder = true});
+  const AppHeader({super.key, this.showBorder = false});
 
-  /// Kalau `false`, border bawah dan samping dihilangkan. Dipakai pada
-  /// halaman yang scroll-nya menyatu dengan header.
   final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
-    const BorderSide ink = BorderSide(
-      color: AppColors.ink,
-      width: AppSizes.borderThick,
+    final String kelas = context.select<AppController, String>(
+      (AppController c) => c.profile?.className ?? 'SMA Kelas 10',
     );
     final String? photoPath = context.select<AppController, String?>(
       (AppController c) => c.profile?.photoPath,
     );
-    return Container(
-      width: double.infinity,
-      color: AppColors.surface,
-      // `foregroundDecoration` dipakai supaya border tidak ikut ter-*paint`
-      // di atas isi. `Container` akan menolak `decoration` dan
-      // `foregroundDecoration` bersama-sama.
-      foregroundDecoration: showBorder
-          ? const BoxDecoration(
-              border: Border(bottom: ink, left: ink, right: ink),
-            )
-          : null,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSizes.spaceLg,
-        vertical: AppSizes.spaceMd,
-      ),
+
+    return ColoredBox(
+      color: AppColors.background,
       child: SafeArea(
         bottom: false,
-        child: Row(
-          children: <Widget>[
-            const AppLogo(),
-            const SizedBox(width: AppSizes.spaceMd),
-            const Expanded(child: _Wordmark()),
-            const SizedBox(width: AppSizes.spaceSm),
-            const ClassBadge(),
-            const SizedBox(width: AppSizes.spaceSm),
-            ProfileAvatar(
-              photoPath: photoPath,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
-              ),
-            ),
-          ],
+        child: NeoTopBar(
+          subtitle: 'Beranda',
+          className: kelas,
+          photoPath: photoPath,
+          elevated: showBorder,
+          showBack: false,
         ),
       ),
     );
   }
 }
 
-/// Wordmark aplikasi: teks tinta + titik pink.
+/// Top bar mengambang Neo-Brutalism: kapsul putih ber-border tebal `#141414`
+/// dengan bayangan tegas, tombol back stempel kuning, lencana konteks halaman,
+/// dan klaster profil kanan.
+class NeoTopBar extends StatelessWidget {
+  const NeoTopBar({
+    super.key,
+    required this.subtitle,
+    required this.className,
+    required this.photoPath,
+    this.showBack = false,
+    this.elevated = false,
+    this.profileLocked = false,
+    this.disableProfileTap = false,
+  });
+
+  final String subtitle;
+  final String className;
+  final String? photoPath;
+  final bool showBack;
+  final bool elevated;
+  final bool profileLocked;
+  final bool disableProfileTap;
+
+  static const double _badgeMaxWidth = 128;
+
+  Color _contextTone(String label) {
+    final String lower = label.trim().toLowerCase();
+    if (lower.contains('diagnostik') || lower.contains('hasil')) {
+      return AppColors.accentViolet;
+    }
+    if (lower.contains('remedial') || lower.contains('materi')) {
+      return AppColors.accentGreen;
+    }
+    if (lower.contains('progres')) {
+      return AppColors.accentBlue;
+    }
+    if (lower.contains('pengaturan')) {
+      return AppColors.accentPink;
+    }
+    if (lower.contains('post-test') ||
+        lower.contains('pembahasan') ||
+        lower.contains('sesuaikan')) {
+      return AppColors.accentPeach;
+    }
+    return AppColors.accentYellow;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius shellRadius = AppSizes.radius(AppSizes.radiusCard);
+    final String cleanSubtitle =
+        subtitle.trim().isEmpty ? 'Beranda' : subtitle.trim();
+    final Color badgeTone = _contextTone(cleanSubtitle);
+
+    return DefaultTextStyle(
+      style: AppTextStyles.bodyMd,
+      child: Align(
+        alignment: Alignment.center,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSizes.spaceLg,
+              AppSizes.spaceXs + 2,
+              AppSizes.spaceLg,
+              AppSizes.spaceXs + 2,
+            ),
+            child: AnimatedContainer(
+              duration: AppMotion.of(context, AppMotion.pressUp),
+              curve: AppMotion.easeOut,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.spaceSm,
+                vertical: AppSizes.spaceXs + 2,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: shellRadius,
+                border: Border.all(
+                  color: AppColors.ink,
+                  width: AppSizes.borderThick,
+                ),
+                boxShadow: elevated ? AppSizes.shadowCard : AppSizes.shadowSmall,
+              ),
+              child: Row(
+                children: <Widget>[
+                  if (showBack)
+                    _BackStampButton(
+                      onTap: () => Navigator.of(context).maybePop(),
+                    )
+                  else
+                    const ExcludeSemantics(
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 2),
+                        child: AppLogo(size: 36, shadowed: true),
+                      ),
+                    ),
+                  const SizedBox(width: AppSizes.spaceSm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: _Wordmark(),
+                        ),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: _ContextMicroTag(
+                            label: cleanSubtitle,
+                            color: badgeTone,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSizes.spaceXs),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _badgeMaxWidth),
+                    child: ClassBadge(label: className),
+                  ),
+                  const SizedBox(width: AppSizes.spaceXs),
+                  ProfileAvatar(
+                    size: 36,
+                    photoPath: photoPath,
+                    heroTag: (!disableProfileTap && !profileLocked)
+                        ? ProfileAvatar.heroTagProfile
+                        : null,
+                    semanticLabel: disableProfileTap
+                        ? 'Foto profil'
+                        : (profileLocked
+                            ? 'Profil terkunci saat kuis'
+                            : 'Buka pengaturan profil'),
+                    onTap: disableProfileTap
+                        ? null
+                        : (profileLocked
+                            ? () => ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Profil tidak dapat diakses selama kuis berlangsung. '
+                                      'Selesaikan kuis terlebih dahulu.',
+                                    ),
+                                  ),
+                                )
+                            : () => Navigator.of(context).push(
+                                  NeoPageRoute<void>(
+                                    builder: (_) => const SettingsPage(),
+                                  ),
+                                )),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BackStampButton extends StatelessWidget {
+  const _BackStampButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius radius = AppSizes.radius(AppSizes.radiusChip);
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: 'Kembali',
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.accentYellow,
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: AppColors.ink,
+                    width: AppSizes.borderThin,
+                  ),
+                  boxShadow: AppSizes.shadowSmall,
+                ),
+                child: const Icon(
+                  Icons.arrow_back_rounded,
+                  size: 20,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContextMicroTag extends StatelessWidget {
+  const _ContextMicroTag({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: AppSizes.radius(AppSizes.radiusPill),
+        border: Border.all(
+          color: AppColors.ink,
+          width: AppSizes.borderHairline,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          label.toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.caption.copyWith(
+            fontSize: 10,
+            height: 1.15,
+            letterSpacing: 0.4,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Wordmark extends StatelessWidget {
   const _Wordmark();
 
   @override
   Widget build(BuildContext context) {
-    // `maxLines` + `ellipsis` diwarisi `Text.rich`, jadi tidak ada
-    // regresi layout di layar 360 dp.
-    return const Text.rich(
+    final TextStyle style = AppTextStyles.titleMd.copyWith(letterSpacing: -0.2);
+    return Text.rich(
       TextSpan(
         text: AppLogo.brandName,
         children: <InlineSpan>[
           TextSpan(
             text: '.',
-            style: TextStyle(color: AppColors.accentPink),
+            style: style.copyWith(color: AppColors.accentPink),
           ),
         ],
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: AppTextStyles.titleLg,
+      style: style,
     );
   }
 }
 
-/// Badge kelas: bg `#70B2FF`, radius 8, border 2 px, 11 px.
-///
-/// Teksnya dibaca dari [AppController] supaya pemanggil tidak perlu
-/// mengirimnya. [label] dipakai untuk override di preview atau test.
+/// Sticker badge kelas ringkas di atas kanvas / top pill.
 class ClassBadge extends StatelessWidget {
   const ClassBadge({super.key, this.label});
 
-  /// Teks badge, mis. `SMA Kelas 10`. Kalau `null`, dibaca dari
-  /// [AppController].
   final String? label;
 
   @override
@@ -126,21 +330,48 @@ class ClassBadge extends StatelessWidget {
         context.select<AppController, String>(
           (AppController c) => c.profile?.className ?? 'SMA Kelas 10',
         );
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSizes.spaceSm,
-        vertical: AppSizes.spaceXs,
-      ),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.accentBlue,
-        borderRadius: AppSizes.radius(AppSizes.radiusChip),
+        color: AppColors.surfaceWarm,
+        borderRadius: AppSizes.radius(AppSizes.radiusPill),
         border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
       ),
-      child: Text(
-        resolved,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.caption,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSizes.spaceSm,
+          vertical: 4,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ExcludeSemantics(
+              child: Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: AppColors.accentGreen,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.ink,
+                    width: AppSizes.borderHairline,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                resolved,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption.copyWith(
+                  letterSpacing: 0,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

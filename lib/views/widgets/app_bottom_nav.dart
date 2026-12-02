@@ -1,29 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 
-/// Bottom navigation gaya neobrutalism.
-///
-/// Menggantikan `NavigationBar` Material. Bedanya bukan kosmetik —
-/// `NavigationBar` memakai indikator pill **melayang** di atas ikon,
-/// sedangkan desain memakai pill yang **mengisi seluruh item** dan punya
-/// border hitam 3 px.
-///
-/// Spesifikasi asal: `UI-REFERENCE.md` §"Keputusan navigasi" — "pill aktif
-/// diisi `accentYellow` dengan border hitam 3 px, label w700".
-///
-/// ## Daftar item
-///
-/// Item di kode dipertahankan apa adanya: `Beranda`, `Diagnostik`,
-/// `Remedial`, `Progres`. Desain menyebut `Hasil` di posisi ketiga, tapi
-/// `DiagnosisResultPage` hanya pernah dicapai lewat `Navigator.push` dan
-/// tidak pernah masuk daftar `pages` — menjadikannya tab berarti mengarang
-/// state hasil terakhir yang belum ada. Lihat `DESIGN-AUDIT.md` §6.4b.
-///
-/// Widget ini tidak mengubah tinggi dengan sendirinya; parent yang
-/// menentukan lewat [SafeArea].
+/// Floating Dark-Ink Pill Navigation Dock dengan sliding yellow pill indicator.
 class AppBottomNav extends StatelessWidget {
   const AppBottomNav({
     super.key,
@@ -32,40 +15,80 @@ class AppBottomNav extends StatelessWidget {
     required this.destinations,
   });
 
-  /// Index tab yang sedang aktif.
   final int currentIndex;
-
-  /// Aksi saat item ditekan. Menerima index tujuan.
   final ValueChanged<int> onSelect;
-
-  /// Daftar item navigasi. Biasanya empat item.
   final List<AppBottomNavItem> destinations;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.spaceMd,
-            vertical: AppSizes.spaceSm,
+    final BorderRadius dockRadius = AppSizes.radius(AppSizes.radiusPill);
+    final int count = destinations.isEmpty ? 1 : destinations.length;
+    final int safeIndex = currentIndex.clamp(0, count - 1);
+    final double alignX = count <= 1 ? 0.0 : -1.0 + 2.0 * safeIndex / (count - 1);
+    final Duration switchDuration = AppMotion.of(context, AppMotion.tabSwitch);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSizes.spaceLg,
+          AppSizes.spaceXs,
+          AppSizes.spaceLg,
+          AppSizes.spaceMd,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.ink,
+            borderRadius: dockRadius,
           ),
-          child: Row(
-            children: <Widget>[
-              for (int i = 0; i < destinations.length; i++)
-                Expanded(
-                  child: _NavPill(
-                    item: destinations[i],
-                    selected: i == currentIndex,
-                    onTap: () => onSelect(i),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSizes.spaceXs + 2),
+            child: Stack(
+              children: <Widget>[
+                if (destinations.isNotEmpty)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedAlign(
+                        alignment: AlignmentDirectional(alignX, 0.0),
+                        duration: switchDuration,
+                        curve: AppMotion.easeOut,
+                        child: FractionallySizedBox(
+                          widthFactor: 1.0 / count,
+                          heightFactor: 1.0,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: DecoratedBox(
+                              key: const ValueKey<String>('nav_active_pill'),
+                              decoration: BoxDecoration(
+                                color: AppColors.accentYellow,
+                                borderRadius: dockRadius,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
+                Row(
+                  children: <Widget>[
+                    for (int i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: _NavPill(
+                          item: destinations[i],
+                          selected: i == safeIndex,
+                          duration: switchDuration,
+                          onTap: () {
+                            if (i != safeIndex) {
+                              HapticFeedback.selectionClick();
+                            }
+                            onSelect(i);
+                          },
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -73,7 +96,6 @@ class AppBottomNav extends StatelessWidget {
   }
 }
 
-/// Satu item bottom navigation.
 class AppBottomNavItem {
   const AppBottomNavItem({
     required this.label,
@@ -81,80 +103,95 @@ class AppBottomNavItem {
     required this.selectedIcon,
   });
 
-  /// Teks label, mis. `Beranda`.
   final String label;
-
-  /// Ikon saat tidak aktif.
   final IconData icon;
-
-  /// Ikon saat aktif.
   final IconData selectedIcon;
 }
 
-/// Pill item. Aktif = bg kuning + border 3 px; nonaktif = transparan
-/// tanpa border, tapi tetap menyimpan ruang border agar tinggi stabil.
 class _NavPill extends StatelessWidget {
   const _NavPill({
     required this.item,
     required this.selected,
+    required this.duration,
     required this.onTap,
   });
 
   final AppBottomNavItem item;
   final bool selected;
+  final Duration duration;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final Color foreground = AppColors.ink;
+    final Color foreground = selected
+        ? AppColors.ink
+        : AppColors.background.withValues(alpha: 0.88);
+    final BorderRadius pillRadius = AppSizes.radius(AppSizes.radiusPill);
 
     return Padding(
-      // Jarak 4 px antar pill. `spaceXs` = 4.
-      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spaceXs),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Semantics(
         button: true,
         selected: selected,
+        excludeSemantics: true,
         label: item.label,
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.spaceSm,
-              vertical: AppSizes.spaceSm,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: pillRadius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            borderRadius: pillRadius,
+            focusColor: AppColors.surface.withValues(alpha: 0.24),
+            overlayColor: WidgetStatePropertyAll<Color>(
+              AppColors.surface.withValues(alpha: 0.14),
             ),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.accentYellow : Colors.transparent,
-              // `radiusPill` — endpoint bulat penuh. Nama "pill" pada
-              // desain berarti sudutnya membulat penuh, bukan `radiusCard`.
-              borderRadius: AppSizes.radius(AppSizes.radiusPill),
-              border: Border.all(
-                color: selected ? AppColors.ink : Colors.transparent,
-                width: AppSizes.borderThick,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSizes.spaceXs,
+                  vertical: AppSizes.spaceSm,
+                ),
+                child: TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: foreground),
+                  duration: duration,
+                  curve: AppMotion.easeOut,
+                  builder: (_, Color? animatedColor, __) {
+                    final Color tone = animatedColor ?? foreground;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        AnimatedScale(
+                          scale: selected ? 1.08 : 1.0,
+                          duration: duration,
+                          curve: AppMotion.easeOut,
+                          child: Icon(
+                            selected ? item.selectedIcon : item.icon,
+                            size: 20,
+                            color: tone,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        AnimatedDefaultTextStyle(
+                          duration: duration,
+                          curve: AppMotion.easeOut,
+                          style: AppTextStyles.caption.copyWith(
+                            color: tone,
+                            fontWeight:
+                                selected ? FontWeight.w900 : FontWeight.w700,
+                          ),
+                          child: Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  selected ? item.selectedIcon : item.icon,
-                  size: 20,
-                  color: foreground,
-                ),
-                const SizedBox(height: AppSizes.spaceXs),
-                Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  // w700 untuk aktif maupun nonaktif — desain hanya
-                  // membedakan warna isi dan border, bukan ketebalan teks.
-                  style: AppTextStyles.caption.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
             ),
           ),
         ),

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import 'neo_card.dart';
 
-/// Tampilan kosong: ikon, judul, penjelasan, dan aksi opsional.
+/// Tampilan kosong Neo-Brutalism: stamp ikon berbingkai, judul, dan pesan.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -22,17 +23,38 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NeoCard(
-      padding: const EdgeInsets.all(24),
+      color: AppColors.surface,
+      padding: const EdgeInsets.all(AppSizes.spaceXl),
       child: Column(
         children: <Widget>[
-          Icon(icon, size: 48, color: AppColors.accentBlue),
-          const SizedBox(height: 12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.accentViolet,
+              borderRadius: AppSizes.radius(AppSizes.radiusChip),
+              border: Border.all(
+                color: AppColors.ink,
+                width: AppSizes.borderThin,
+              ),
+              boxShadow: AppSizes.shadowSmall,
+            ),
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: Icon(icon, size: 26, color: AppColors.ink),
+            ),
+          ),
+          const SizedBox(height: AppSizes.spaceMd),
           Text(title, textAlign: TextAlign.center, style: AppTextStyles.titleMd),
-          const SizedBox(height: 6),
-          Text(message,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodyMd.copyWith(color: AppColors.ink)),
-          if (action != null) ...<Widget>[const SizedBox(height: 16), action!],
+          const SizedBox(height: AppSizes.spaceXs),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodyMd.copyWith(color: AppColors.inkMuted),
+          ),
+          if (action != null) ...<Widget>[
+            const SizedBox(height: AppSizes.spaceLg),
+            action!,
+          ],
         ],
       ),
     );

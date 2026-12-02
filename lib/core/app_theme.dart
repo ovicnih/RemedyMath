@@ -4,15 +4,9 @@ import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text_styles.dart';
 
-/// Tema Material 3 aplikasi, gaya neobrutalism.
+/// Tema Material 3 aplikasi, gaya Neo-Brutalism × Bento Box Grid.
 ///
-/// Ringkas saja: aplikasi memakai `AppTextStyles` dan widget
-/// kustom secara langsung, jadi `textTheme` di sini hanya untuk
-/// memetakan slot Material standar ke token kita. Semua slot ada
-/// isinya supaya tidak ada teks yang jatuh ke default.
-///
-/// Light-only. Tidak ada `dark()` dan tidak ada `ThemeMode.system` —
-/// lihat PLANNING.md §6.
+/// Light-only sesuai desain dan keputusan produk.
 class AppTheme {
   const AppTheme._();
 
@@ -32,13 +26,19 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      // Font default untuk seluruh subtree, termasuk widget Material yang
-      // tidak diberi style eksplisit. Token di `AppTextStyles` sudah
-      // menyebut family-nya sendiri, tapi baris ini menutup sisanya.
       fontFamily: AppTextStyles.sans,
       fontFamilyFallback: AppTextStyles.fallback,
       scaffoldBackgroundColor: AppColors.background,
       splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.ink,
@@ -102,7 +102,7 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: AppColors.ink,
           textStyle: AppTextStyles.labelStrong,
-          minimumSize: const Size(48, 44),
+          minimumSize: const Size(48, 48),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -136,8 +136,8 @@ class AppTheme {
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusCard),
           borderSide: const BorderSide(
-            color: AppColors.accentPink,
-            width: AppSizes.borderThin,
+            color: AppColors.ink,
+            width: AppSizes.borderThick,
           ),
         ),
         focusedErrorBorder: OutlineInputBorder(
@@ -149,7 +149,7 @@ class AppTheme {
         ),
         errorStyle: AppTextStyles.labelMd.copyWith(fontWeight: FontWeight.w700),
         labelStyle: AppTextStyles.bodyMd,
-        hintStyle: AppTextStyles.labelMd,
+        hintStyle: AppTextStyles.labelMd.copyWith(color: AppColors.inkMuted),
       ),
       dialogTheme: DialogTheme(
         backgroundColor: AppColors.surface,
@@ -172,17 +172,11 @@ class AppTheme {
                   : AppColors.surface,
         ),
         checkColor: const WidgetStatePropertyAll<Color>(AppColors.ink),
-        // `AppSizes.borderThick` (3) terlalu berat untuk kotak kecil
-        // CHECKBox, dan `borderHairline` (1) terlalu tipis di DPI 3. 2 px
-        // adalah token terdekat yang tetap bulat di semua densitas.
         side: const BorderSide(
           color: AppColors.ink,
           width: AppSizes.borderThin,
         ),
       ),
-      // Token `radioBorder` tidak bisa dipasang lewat RadioThemeData
-      // karena `RadioThemeData` tidak punya parameter `side`. Border-nya
-      // dipasang di level widget `Radio` — lihat UI-REFERENCE §5.1.
       radioTheme: const RadioThemeData(
         fillColor: WidgetStatePropertyAll<Color>(AppColors.surface),
       ),
@@ -204,7 +198,8 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.ink,
-        contentTextStyle: AppTextStyles.bodyMd.copyWith(color: AppColors.surface),
+        contentTextStyle:
+            AppTextStyles.bodyMd.copyWith(color: AppColors.surface),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusCard),
           side: const BorderSide(

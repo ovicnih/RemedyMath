@@ -1,23 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 
-/// Kartu dasar neobrutalism: border tinta, bayangan tajam, radius kecil.
-///
-/// Nilai diambil dari `UI-REFERENCE.md` §5.3: radius 10, border 3 px, bayangan
-/// `Offset(4, 4)` tanpa blur dan tanpa spread.
-///
-/// Border kartu di referensi selalu seragam. Flutter menolak `borderRadius`
-/// pada `Border` yang warna sisinya berbeda, jadi warna border harus lewat
-/// [borderColor] dan tidak pernah per sisi.
-///
-/// Bayangan digambar oleh [DecoratedBox] luar, bukan oleh [Material] di
-/// dalam. Kalau `Material` yang memegang clip membungkus `boxShadow`, bayangan
-/// terpotong persis di sisi yang di-clip. Struktur sekarang memisahkannya:
-/// `DecoratedBox` (border + bayangan, tanpa clip) membungkus `Material`
-/// (ripple, clip hanya saat kartu punya [onTap]).
+/// Kartu dasar Neo-Brutalism × Bento: border tegas, bayangan tajam,
+/// semantik kontrol aksesibel, transisi warna halus, dan *mechanical press*
+/// dengan *interruptible spring release* saat interaktif.
 class NeoCard extends StatefulWidget {
   const NeoCard({
     super.key,
@@ -28,29 +19,24 @@ class NeoCard extends StatefulWidget {
     this.borderColor = AppColors.ink,
     this.borderWidth = AppSizes.borderThick,
     this.elevated = true,
+    this.radius,
+    this.shadowOffset,
+    this.semanticLabel,
+    this.hapticOnHighlight = false,
   });
 
   final Widget child;
   final Color color;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
-
-  /// Warna border. [AppColors.ink] adalah bentuk default; warna aksen hanya
-  /// untuk menandai state, misalnya opsi jawaban yang sedang terpilih.
   final Color borderColor;
-
-  /// Ketebalan border. Default [AppSizes.borderThick] (3 px) untuk kartu utama;
-  /// gunakan [AppSizes.borderThin] (2 px) untuk kartu sekunder/terkunci.
   final double borderWidth;
-
-  /// Kartu tanpa bayangan. Referensi memakainya untuk panel Petunjuk di
-  /// Halaman2 dan panel ringkasan di Halaman3 (`UI-REFERENCE.md` §4.2, §4.3).
   final bool elevated;
+  final double? radius;
+  final Offset? shadowOffset;
+  final String? semanticLabel;
+  final bool hapticOnHighlight;
 
-  /// Border seragam untuk kartu.
-  ///
-  /// Dipisah dari [build] supaya lebar dan warna border punya satu tempat
-  /// yang bisa diuji langsung, bukan hanya lewat piksel.
   static Border borderFor(
     Color color, {
     double width = AppSizes.borderThick,
@@ -64,56 +50,183 @@ class NeoCard extends StatefulWidget {
   State<NeoCard> createState() => _NeoCardState();
 }
 
-class _NeoCardState extends State<NeoCard> {
+class _NeoCardState extends State<NeoCard> with TickerProviderStateMixin {
+  late final AnimationController _pressCtrl;
+  late final AnimationController _colorCtrl;
+  late final Listenable _mergedAnimations;
+  late Color _fromColor;
   bool _pressed = false;
 
-  void _handleHighlight(bool value) {
-    if (widget.onTap == null || !widget.elevated || _pressed == value) return;
-    if (value) HapticFeedback.selectionClick();
-    setState(() => _pressed = value);
+  @override
+  void initState() {
+    super.initState();
+    _pressCtrl = AnimationController(
+      vsync: this,
+      value: 0.0,
+      lowerBound: -0.2,
+      upperBound: 1.2,
+    );
+    _fromColor = widget.color;
+    _colorCtrl = AnimationController(
+      vsync: this,
+      value: 1.0,
+      duration: AppMotion.optionSelect,
+    );
+    _mergedAnimations = Listenable.merge(<Listenable>[_pressCtrl, _colorCtrl]);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final BorderRadius radius = AppSizes.radius(AppSizes.radiusCard);
-    final bool reduced = MediaQuery.disableAnimationsOf(context);
-    final bool pushed = _pressed && widget.onTap != null && widget.elevated;
+  void didUpdateWidget(covariant NeoCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final bool canPressNow = widget.onTap != null && widget.elevated;
+    if (!canPressNow && (_pressed || _pressCtrl.value != 0.0)) {
+      _pressed = false;
+      _pressCtrl.value = 0.0;
+    }
+    if (oldWidget.color != widget.color) {
+      _fromColor =
+          Color.lerp(_fromColor, oldWidget.color, _colorCtrl.value) ??
+              oldWidget.color;
+      if (AppMotion.isReduced(context)) {
+        _colorCtrl.value = 1.0;
+      } else {
+        _colorCtrl
+          ..value = 0.0
+          ..animateTo(
+            1.0,
+            duration: AppMotion.optionSelect,
+            curve: AppMotion.easeOut,
+          );
+      }
+    }
+  }
 
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: pushed ? 3.0 : 0.0),
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 85),
-        curve: Curves.easeOut,
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: radius,
-          // Clip hanya dibutuhkan untuk membatasi ripple. Tanpa clip,
-          // `Material` tidak pernah memotong isi kartu.
-          clipBehavior: widget.onTap == null ? Clip.none : Clip.antiAlias,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: widget.onTap,
-            onHighlightChanged: widget.onTap == null ? null : _handleHighlight,
-            child: Padding(padding: widget.padding, child: widget.child),
-          ),
+  @override
+  void dispose() {
+    _pressCtrl.dispose();
+    _colorCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleHighlight(bool value) {
+    if (widget.onTap == null || !widget.elevated || _pressed == value) return;
+    _pressed = value;
+    if (value && widget.hapticOnHighlight) HapticFeedback.lightImpact();
+    if (AppMotion.isReduced(context)) {
+      _pressCtrl.value = value ? 1.0 : 0.0;
+      return;
+    }
+    if (value) {
+      _pressCtrl.animateTo(
+        1.0,
+        duration: AppMotion.pressDown,
+        curve: AppMotion.easeOut,
+      );
+    } else {
+      _pressCtrl.animateWith(
+        SpringSimulation(
+          AppMotion.spatialSnappy,
+          _pressCtrl.value,
+          0.0,
+          _pressCtrl.velocity,
         ),
-        builder: (_, double delta, Widget? child) => Transform.translate(
-          offset: Offset(delta, delta),
-          child: DecoratedBox(
+      );
+    }
+  }
+
+  void _handleTap() {
+    if (!widget.hapticOnHighlight) HapticFeedback.lightImpact();
+    widget.onTap?.call();
+  }
+
+  Color get _resolvedColor =>
+      Color.lerp(_fromColor, widget.color, _colorCtrl.value) ?? widget.color;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius borderRadius =
+        AppSizes.radius(widget.radius ?? AppSizes.radiusCard);
+    final bool interactive = widget.onTap != null;
+    final bool canPressAnimate = interactive && widget.elevated;
+    final Offset restOffset = widget.shadowOffset ?? AppSizes.shadowOffset;
+
+    final Widget surfaceChild = Material(
+      type: MaterialType.transparency,
+      borderRadius: borderRadius,
+      clipBehavior: interactive ? Clip.antiAlias : Clip.none,
+      child: InkWell(
+        borderRadius: borderRadius,
+        onTap: interactive ? _handleTap : null,
+        onHighlightChanged: canPressAnimate ? _handleHighlight : null,
+        child: Padding(padding: widget.padding, child: widget.child),
+      ),
+    );
+
+    if (!canPressAnimate) {
+      return Semantics(
+        button: interactive,
+        label: widget.semanticLabel,
+        child: AnimatedBuilder(
+          animation: _colorCtrl,
+          child: surfaceChild,
+          builder: (_, Widget? child) => DecoratedBox(
             decoration: BoxDecoration(
-              color: widget.color,
-              borderRadius: radius,
+              color: _resolvedColor,
+              borderRadius: borderRadius,
               border: NeoCard.borderFor(
                 widget.borderColor,
                 width: widget.borderWidth,
               ),
-              boxShadow:
-                  (widget.elevated && delta < 1.5) ? AppSizes.shadowCard : null,
+              boxShadow: widget.elevated
+                  ? (widget.shadowOffset == null
+                      ? AppSizes.shadowCard
+                      : AppSizes.shadow(offset: restOffset))
+                  : null,
             ),
             child: child,
           ),
         ),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: AnimatedBuilder(
+        animation: _mergedAnimations,
+        child: surfaceChild,
+        builder: (_, Widget? child) {
+          final double t = _pressCtrl.value.clamp(0.0, 1.0);
+          final List<BoxShadow>? boxShadow;
+          if (t >= 0.95) {
+            boxShadow = null;
+          } else if (t == 0.0 && widget.shadowOffset == null) {
+            boxShadow = AppSizes.shadowCard;
+          } else {
+            boxShadow = AppSizes.shadow(
+              offset: Offset(
+                restOffset.dx * (1.0 - t),
+                restOffset.dy * (1.0 - t),
+              ),
+            );
+          }
+
+          return Transform.translate(
+            offset: Offset(restOffset.dx * t, restOffset.dy * t),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _resolvedColor,
+                borderRadius: borderRadius,
+                border: NeoCard.borderFor(
+                  widget.borderColor,
+                  width: widget.borderWidth,
+                ),
+                boxShadow: boxShadow,
+              ),
+              child: child,
+            ),
+          );
+        },
       ),
     );
   }

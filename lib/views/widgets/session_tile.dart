@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import 'neo_card.dart';
 import 'pill.dart';
 
-/// Baris riwayat sesi: ikon status, judul, tanggal, skor, dan tombol aksi.
+/// Baris riwayat sesi Neo-Brutalism: kotak skor skala aman, info sesi, aksi cepat.
 class SessionTile extends StatelessWidget {
   const SessionTile({
     super.key,
@@ -26,86 +27,107 @@ class SessionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Color tone = passed ? AppColors.accentGreen : AppColors.accentPink;
+
     return NeoCard(
-      child: Column(
+      onTap: onAction,
+      semanticLabel: '$title, skor $score dari 100, ${passed ? 'tuntas' : 'perlu perbaikan'}',
+      padding: const EdgeInsets.all(AppSizes.spaceMd),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: passed ? AppColors.surface : AppColors.accentPink,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(passed ? Icons.functions : Icons.calculate_outlined,
-                    color: passed ? AppColors.accentBlue : AppColors.accentPink),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: tone,
+              borderRadius: AppSizes.radius(AppSizes.radiusChip),
+              border: Border.all(
+                color: AppColors.ink,
+                width: AppSizes.borderThin,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSizes.spaceXs),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        '$score',
+                        style: AppTextStyles.titleMd.copyWith(height: 1.0),
+                      ),
+                      const Text('/100', style: AppTextStyles.caption),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSizes.spaceMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.titleSm,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$dateLabel · $subtitle',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.labelSm.copyWith(
+                    color: AppColors.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: AppSizes.spaceSm),
+                Wrap(
+                  spacing: AppSizes.spaceXs,
+                  runSpacing: AppSizes.spaceXs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.titleMd),
-                    const SizedBox(height: 4),
-                    Text('$dateLabel • $subtitle',
-                        style: AppTextStyles.labelMd.copyWith(color: AppColors.ink)),
+                    Pill(
+                      label: passed ? 'Tuntas' : 'Perlu perbaikan',
+                      icon: passed ? Icons.check_circle_outline : Icons.refresh,
+                      background: passed
+                          ? AppColors.surfaceWarm
+                          : AppColors.accentPink,
+                      bordered: true,
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Pill(
-                label: passed ? 'Tuntas' : 'Perlu Perbaikan',
-                icon: passed ? Icons.check : null,
-                background: passed ? AppColors.accentGreen : AppColors.accentPink,
-                foreground: passed ? AppColors.ink : AppColors.ink,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: <Widget>[
-                // Kelompok teks dirapikan ke dalam satu Flexible supaya hanya
-                // tombol aksi yang punya lebar tetap. Sebelum ini keempat
-                // Text adalah anak rigid dan Row bisa meluber di layar sempit.
-                Flexible(
-                  child: Text.rich(
-                    TextSpan(children: <InlineSpan>[
-                      const TextSpan(
-                          text: 'Skor Post-test: ',
-                          style: AppTextStyles.labelMd),
-                      TextSpan(
-                          text: '$score',
-                          style: AppTextStyles.mathInline
-                              .copyWith(fontWeight: FontWeight.w700)),
-                      TextSpan(
-                          text: '/100',
-                          style: AppTextStyles.mathInline.copyWith(fontSize: 12)),
-                    ]),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (onAction != null)
-                  TextButton.icon(
-                    onPressed: onAction,
-                    icon: Icon(passed ? Icons.visibility_outlined : Icons.refresh, size: 16),
-                    label: Text(passed ? 'Lihat Materi' : 'Ulangi Remedial'),
-                  ),
               ],
             ),
           ),
+          if (onAction != null) ...<Widget>[
+            const SizedBox(width: AppSizes.spaceSm),
+            ExcludeSemantics(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceWarm,
+                  borderRadius: AppSizes.radius(AppSizes.radiusChip),
+                  border: Border.all(
+                    color: AppColors.ink,
+                    width: AppSizes.borderThin,
+                  ),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(AppSizes.spaceSm),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

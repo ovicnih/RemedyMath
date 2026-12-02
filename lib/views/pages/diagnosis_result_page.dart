@@ -3,10 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/app_controller.dart';
 import '../../core/app_colors.dart';
-import '../../core/app_constants.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import '../../core/formatters.dart';
+import '../../core/neo_page_route.dart';
 import '../../models/models.dart';
 import '../flows.dart';
 import '../widgets/common.dart';
@@ -14,14 +14,8 @@ import 'review_page.dart';
 
 part 'diagnosis_result_sections.dart';
 
-/// Halaman hasil diagnosis, mengikuti `UI-REFERENCE.md` §4.3.
-///
-/// Fitur yang tidak muncul di mockup tetap dipertahankan (`UI-REFERENCE.md`
-/// §7): rute belajar lengkap, kartu penguatan, dan tombol menuju halaman
-/// pembahasan (`review_page.dart`).
-///
-/// Seksi berat dipisah ke `diagnosis_result_sections.dart` supaya tiap
-/// berkas tetap di bawah batas 500 baris (`AGENTS.md` §5).
+/// Halaman hasil diagnosis: skor diagnostik, estimasi θ, akar masalah,
+/// rute pemulihan personal, dan akses ke pembahasan soal.
 class DiagnosisResultPage extends StatefulWidget {
   const DiagnosisResultPage({super.key});
 
@@ -30,91 +24,157 @@ class DiagnosisResultPage extends StatefulWidget {
 }
 
 class _DiagnosisResultPageState extends State<DiagnosisResultPage> {
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    final bool next = notification.metrics.pixels > 4;
+    if (next != _scrolled) {
+      setState(() => _scrolled = next);
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppController c = context.watch<AppController>();
     final DiagnosticResult? r = c.latestResult;
     if (r == null) {
       return Scaffold(
+        backgroundColor: AppColors.background,
         appBar: remediAppBar(context, 'Hasil Diagnosis', showBack: true),
-        body: const Padding(
-          padding: EdgeInsets.all(AppSizes.spaceLg),
-          child: EmptyState(
-            icon: Icons.assignment_outlined,
-            title: 'Belum ada hasil',
-            message: 'Kerjakan tes diagnostik terlebih dahulu.',
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSizes.spaceLg),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: EmptyState(
+                  icon: Icons.assignment_outlined,
+                  title: 'Belum ada hasil',
+                  message: 'Kerjakan tes diagnostik terlebih dahulu.',
+                  action: NeoButton(
+                    expand: true,
+                    color: AppColors.accentYellow,
+                    icon: Icons.play_arrow_rounded,
+                    label: 'Mulai Tes Diagnostik',
+                    onPressed: () => Flows.startDiagnostic(context),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       );
     }
+
     final ConceptNode? root = c.rootCause;
 
     return Scaffold(
-      appBar: remediAppBar(context, 'Hasil Diagnosis', showBack: true),
+      backgroundColor: AppColors.background,
+      appBar: remediAppBar(
+        context,
+        'Hasil Diagnosis',
+        showBack: true,
+        showBorder: _scrolled,
+      ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSizes.spaceLg,
-            AppSizes.spaceLg,
-            AppSizes.spaceLg,
-            AppSizes.spaceXl,
-          ),
-          children: <Widget>[
-            const _Heading(),
-            const SizedBox(height: AppSizes.spaceLg),
-            _ScoreCard(controller: c, result: r),
-            const SizedBox(height: AppSizes.spaceMd),
-            _SummaryBentoRow(controller: c, result: r),
-            const SizedBox(height: AppSizes.spaceLg),
-            NeoButton(
-              expand: true,
-              color: AppColors.surface,
-              icon: Icons.fact_check_outlined,
-              label: 'Lihat pembahasan lengkap soal',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const ReviewPage()),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.spaceLg,
+                  AppSizes.spaceSm,
+                  AppSizes.spaceLg,
+                  AppSizes.space2xl,
+                ),
+                children: <Widget>[
+                  const NeoReveal(index: 0, child: _Heading()),
+                  const SizedBox(height: AppSizes.spaceMd),
+                  NeoReveal(
+                    index: 1,
+                    child: _ScoreCard(controller: c, result: r),
+                  ),
+                  const SizedBox(height: AppSizes.spaceMd),
+                  NeoReveal(
+                    index: 2,
+                    child: _SummaryBentoRow(controller: c, result: r),
+                  ),
+                  const SizedBox(height: AppSizes.spaceMd),
+                  NeoReveal(
+                    index: 3,
+                    child: NeoButton(
+                      expand: true,
+                      color: AppColors.surface,
+                      shadowOffset: AppSizes.shadowSmallOffset,
+                      icon: Icons.fact_check_outlined,
+                      label: 'Lihat pembahasan lengkap soal',
+                      onPressed: () => Navigator.of(context).push(
+                        NeoPageRoute<void>(
+                          builder: (_) => const ReviewPage(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSizes.spaceLg),
+                  if (root == null)
+                    const NeoReveal(
+                      index: 4,
+                      child: EmptyState(
+                        icon: Icons.emoji_events_outlined,
+                        title: 'Tidak ada akar masalah',
+                        message: 'Seluruh sub-konsep sudah dikuasai (≥ 60%). '
+                            'Pertahankan dan lanjutkan ke materi berikutnya!',
+                      ),
+                    )
+                  else ...<Widget>[
+                    NeoReveal(
+                      index: 4,
+                      child: _RootCauseCard(controller: c, root: root),
+                    ),
+                    const SizedBox(height: AppSizes.spaceLg),
+                    NeoReveal(
+                      index: 5,
+                      child: _RouteCard(controller: c, result: r, root: root),
+                    ),
+                    const SizedBox(height: AppSizes.spaceLg),
+                    const NeoReveal(index: 6, child: _EncourageCard()),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: AppSizes.spaceLg),
-            if (root == null)
-              const EmptyState(
-                icon: Icons.emoji_events_outlined,
-                title: 'Tidak ada akar masalah',
-                message: 'Seluruh sub-konsep sudah dikuasai (≥ 60%). '
-                    'Pertahankan dan lanjutkan ke materi berikutnya!',
-              )
-            else ...<Widget>[
-              _RootCauseCard(controller: c, root: root),
-              const SizedBox(height: AppSizes.spaceLg),
-              _RouteCard(controller: c, result: r, root: root),
-              const SizedBox(height: AppSizes.spaceLg),
-              const _EncourageCard(),
-            ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// §4.3 item 1–2: eyebrow dan judul bertitik pink.
 class _Heading extends StatelessWidget {
   const _Heading();
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        EyebrowLabel(label: 'Analisis diagnostik'),
-        SizedBox(height: AppSizes.spaceMd),
+        const EyebrowLabel(
+          label: 'ANALISIS DIAGNOSTIK',
+          color: AppColors.accentViolet,
+        ),
+        const SizedBox(height: AppSizes.spaceSm),
         Text.rich(
           TextSpan(
             children: <InlineSpan>[
-              TextSpan(text: 'Peta kemampuanmu'),
+              const TextSpan(text: 'Peta kemampuanmu'),
               TextSpan(
                 text: '.',
-                style: TextStyle(color: AppColors.accentPink),
+                style: AppTextStyles.displayLg.copyWith(
+                  color: AppColors.accentPink,
+                ),
               ),
             ],
           ),
@@ -125,11 +185,6 @@ class _Heading extends StatelessWidget {
   }
 }
 
-/// §4.3 item 3: kartu skor diagnostik (audit §8).
-///
-/// Hierarki (audit §8): skor diagnostik `x/100`, jumlah benar, kesimpulan
-/// sederhana. Skor = `(benar / total) × 100` dibulatkan — rumus tetap
-/// [DiagnosticResult.accuracy], tidak dicampur dengan theta.
 class _ScoreCard extends StatelessWidget {
   const _ScoreCard({required this.controller, required this.result});
 
@@ -140,46 +195,42 @@ class _ScoreCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final int score = Formatters.score(result.accuracy);
     final bool strong = controller.irt.isMastered(result.theta);
+
     return NeoCard(
-      color: AppColors.accentYellow,
-      padding: const EdgeInsets.all(AppSizes.spaceXl),
+      color: AppColors.accentViolet,
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text('SKOR DIAGNOSTIK', style: AppTextStyles.eyebrow),
-                    SizedBox(height: AppSizes.spaceXs),
-                    Text(
-                      'Hasil Evaluasi',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.titleLg,
-                    ),
-                  ],
+          const Text('SKOR DIAGNOSTIK', style: AppTextStyles.eyebrow),
+          const SizedBox(height: AppSizes.spaceXs),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: AppSizes.spaceSm,
+              runSpacing: AppSizes.spaceXs,
+              children: <Widget>[
+                const Text(
+                  'Hasil Evaluasi',
+                  style: AppTextStyles.titleLg,
                 ),
-              ),
-              TweenAnimationBuilder<int>(
-                tween: IntTween(begin: 0, end: score),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 450),
-                curve: Curves.easeOutCubic,
-                builder: (_, int value, __) =>
-                    Text('$value/100', style: AppTextStyles.displayNum),
-              ),
-            ],
+                NeoCountUp(
+                  value: score.toDouble(),
+                  builder: (_, double v) => Text(
+                    '${v.round()}/100',
+                    style: AppTextStyles.displayNum,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSizes.spaceMd),
           NeoProgressBar(
             value: result.accuracy,
-            height: 12,
-            color: strong ? AppColors.accentGreen : AppColors.accentBlue,
+            height: 14,
+            color: strong ? AppColors.accentGreen : AppColors.accentYellow,
           ),
           const SizedBox(height: AppSizes.spaceMd),
           Pill(
@@ -187,7 +238,7 @@ class _ScoreCard extends StatelessWidget {
                 ? 'Konsep dasar sudah kuat'
                 : 'Perlu penguatan konsep dasar',
             icon: strong ? Icons.verified_outlined : Icons.trending_up,
-            background: strong ? AppColors.accentGreen : AppColors.accentPink,
+            background: strong ? AppColors.accentGreen : AppColors.surface,
             bordered: true,
           ),
         ],
@@ -196,7 +247,6 @@ class _ScoreCard extends StatelessWidget {
   }
 }
 
-/// 2-Kolom Bento Ringkasan: Soal Benar (kiri) & Skor IRT θ (kanan).
 class _SummaryBentoRow extends StatelessWidget {
   const _SummaryBentoRow({required this.controller, required this.result});
 
@@ -210,24 +260,33 @@ class _SummaryBentoRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Expanded(
+            flex: 5,
             child: NeoCard(
               color: AppColors.surface,
-              borderWidth: AppSizes.borderThin,
-              padding: const EdgeInsets.all(AppSizes.spaceLg),
+              borderWidth: AppSizes.borderThick,
+              shadowOffset: AppSizes.shadowOffset,
+              padding: const EdgeInsets.all(AppSizes.spaceMd),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
                   const Text('JAWABAN BENAR', style: AppTextStyles.eyebrow),
                   const SizedBox(height: AppSizes.spaceSm),
-                  Text(
-                    '${result.diagnosticCorrect}/${result.diagnosticTotal}',
-                    style: AppTextStyles.displayNum,
+                  NeoCountUp(
+                    value: result.diagnosticCorrect.toDouble(),
+                    builder: (_, double v) => Text(
+                      '${v.round()}/${result.diagnosticTotal}',
+                      style: AppTextStyles.statNumber,
+                    ),
                   ),
-                  const Spacer(),
                   const SizedBox(height: AppSizes.spaceXs),
                   Text(
                     'Akurasi ${Formatters.percent(result.accuracy)}',
-                    style: AppTextStyles.labelMd,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.labelMd.copyWith(
+                      color: AppColors.inkMuted,
+                    ),
                   ),
                 ],
               ),
@@ -235,26 +294,31 @@ class _SummaryBentoRow extends StatelessWidget {
           ),
           const SizedBox(width: AppSizes.spaceMd),
           Expanded(
+            flex: 6,
             child: NeoCard(
               color: AppColors.accentBlue,
-              borderWidth: AppSizes.borderThin,
-              padding: const EdgeInsets.all(AppSizes.spaceLg),
+              borderWidth: AppSizes.borderThick,
+              shadowOffset: AppSizes.shadowOffset,
+              padding: const EdgeInsets.all(AppSizes.spaceMd),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
                   const Text('SKOR IRT (θ)', style: AppTextStyles.eyebrow),
                   const SizedBox(height: AppSizes.spaceSm),
-                  Text(
-                    Formatters.theta(result.theta),
-                    style: AppTextStyles.displayNum,
+                  NeoCountUp(
+                    value: result.theta,
+                    builder: (_, double v) => Text(
+                      Formatters.theta(v),
+                      style: AppTextStyles.statNumber,
+                    ),
                   ),
-                  const Spacer(),
                   const SizedBox(height: AppSizes.spaceXs),
                   Text(
-                    '${controller.irt.levelLabel(result.theta)} · Estimasi adaptif',
+                    '${controller.irt.levelLabel(result.theta)} · Adaptif',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.caption,
+                    style: AppTextStyles.labelMd,
                   ),
                 ],
               ),

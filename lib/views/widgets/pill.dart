@@ -19,8 +19,6 @@ class Pill extends StatelessWidget {
   final Color background;
   final Color foreground;
   final IconData? icon;
-
-  /// Tambah outline tinta tipis (2 px) untuk status chip bergaya neobrutalism.
   final bool bordered;
 
   @override
@@ -38,21 +36,19 @@ class Pill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (icon != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Icon(icon, size: 14, color: foreground),
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(icon, size: 13, color: foreground),
+              ),
             ),
-          // Flexible supaya `overflow: ellipsis` benar-benar bekerja saat
-          // Pill dibaritkan pada Row/pages Action yang lebarnya terbatas.
-          // Pada konteks tak terbatas (mis. di dalam Wrap) Pill tetap
-          // memakai lebar intrinsiknya karena MainAxisSize.min.
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.labelMd
-                  .copyWith(color: foreground, letterSpacing: 0.2),
+              style: AppTextStyles.labelSm
+                  .copyWith(color: foreground, fontWeight: FontWeight.w700),
             ),
           ),
         ],

@@ -1,6 +1,6 @@
 part of 'diagnosis_result_page.dart';
 
-/// §4.3 item 5: kartu akar masalah, callout konsep, dan dua pola.
+/// Kartu akar masalah, callout konsep prasyarat, dan perbandingan pola.
 class _RootCauseCard extends StatelessWidget {
   const _RootCauseCard({required this.controller, required this.root});
 
@@ -11,13 +11,15 @@ class _RootCauseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<ConceptNode> chain = controller.graph.chainTo(root.id);
     return NeoCard(
-      padding: const EdgeInsets.all(AppSizes.spaceXl),
+      color: AppColors.surface,
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const SectionTitle(
             'Akar masalah terdeteksi',
             icon: Icons.troubleshoot,
+            iconBackground: AppColors.accentPink,
             style: AppTextStyles.titleMd,
           ),
           const SizedBox(height: AppSizes.spaceMd),
@@ -25,9 +27,11 @@ class _RootCauseCard extends StatelessWidget {
             padding: const EdgeInsets.all(AppSizes.spaceLg),
             decoration: BoxDecoration(
               color: AppColors.accentYellow,
-              borderRadius: AppSizes.radius(AppSizes.radiusCard),
-              border:
-                  Border.all(color: AppColors.ink, width: AppSizes.borderThick),
+              borderRadius: AppSizes.radius(AppSizes.radiusChip),
+              border: Border.all(
+                color: AppColors.ink,
+                width: AppSizes.borderThick,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,19 +42,31 @@ class _RootCauseCard extends StatelessWidget {
                 if (chain.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSizes.spaceMd),
                   Wrap(
-                    spacing: AppSizes.spaceSm,
-                    runSpacing: AppSizes.spaceSm,
+                    spacing: AppSizes.spaceXs,
+                    runSpacing: AppSizes.spaceXs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      for (int i = 0; i < chain.length; i++) ...<Widget>[
-                        Pill(
-                          label: chain[i].shortTitle,
-                          background: AppColors.surface,
+                      for (int i = 0; i < chain.length; i++)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (i > 0) ...<Widget>[
+                              const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                              const SizedBox(width: AppSizes.spaceXs),
+                            ],
+                            Pill(
+                              label: chain[i].shortTitle,
+                              background: AppColors.surface,
+                              bordered: true,
+                            ),
+                          ],
                         ),
-                        if (i < chain.length - 1)
-                          const Icon(Icons.chevron_right,
-                              size: 16, color: AppColors.ink),
-                      ],
                     ],
                   ),
                 ],
@@ -60,19 +76,40 @@ class _RootCauseCard extends StatelessWidget {
           const SizedBox(height: AppSizes.spaceLg),
           const Text('Analisis cara berpikirmu', style: AppTextStyles.titleSm),
           const SizedBox(height: AppSizes.spaceXs),
-          Text(root.misconception, style: AppTextStyles.bodyMd),
-          const SizedBox(height: AppSizes.spaceLg),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: _PatternPanel(correct: false, text: root.wrongPattern),
-              ),
-              const SizedBox(width: AppSizes.spaceLg),
-              Expanded(
-                child: _PatternPanel(correct: true, text: root.correctPattern),
-              ),
-            ],
+          Text(
+            root.misconception,
+            style: AppTextStyles.bodyMd.copyWith(color: AppColors.inkMuted),
+          ),
+          const SizedBox(height: AppSizes.spaceMd),
+          LayoutBuilder(
+            builder: (BuildContext ctx, BoxConstraints constraints) {
+              final bool stack = constraints.maxWidth < 360 ||
+                  MediaQuery.textScalerOf(ctx).scale(1.0) >= 1.25;
+              final Widget wrongPanel =
+                  _PatternPanel(correct: false, text: root.wrongPattern);
+              final Widget rightPanel =
+                  _PatternPanel(correct: true, text: root.correctPattern);
+              if (stack) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    wrongPanel,
+                    const SizedBox(height: AppSizes.spaceMd),
+                    rightPanel,
+                  ],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(child: wrongPanel),
+                    const SizedBox(width: AppSizes.spaceMd),
+                    Expanded(child: rightPanel),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -80,7 +117,7 @@ class _RootCauseCard extends StatelessWidget {
   }
 }
 
-/// Panel pola keliru (pink) dan solusi tepat (hijau), tanpa bayangan.
+/// Panel pola keliru (surfaceWarm + aksen pink) vs solusi tepat (surface + mint).
 class _PatternPanel extends StatelessWidget {
   const _PatternPanel({required this.correct, required this.text});
 
@@ -90,27 +127,20 @@ class _PatternPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(AppSizes.spaceLg),
+      padding: const EdgeInsets.all(AppSizes.spaceMd),
       decoration: BoxDecoration(
-        color: correct ? AppColors.accentGreen : AppColors.accentPink,
-        borderRadius: AppSizes.radius(AppSizes.radiusCard),
-        border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
+        color: correct ? AppColors.surface : AppColors.surfaceWarm,
+        borderRadius: AppSizes.radius(AppSizes.radiusChip),
+        border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(correct ? Icons.check : Icons.close,
-                  size: 18, color: AppColors.ink),
-              const SizedBox(width: AppSizes.spaceXs),
-              Flexible(
-                child: Text(
-                  correct ? 'Solusi tepat' : 'Pola keliru',
-                  style: AppTextStyles.labelMd,
-                ),
-              ),
-            ],
+          Pill(
+            label: correct ? 'Solusi tepat' : 'Pola keliru',
+            icon: correct ? Icons.check_rounded : Icons.close_rounded,
+            background: correct ? AppColors.accentGreen : AppColors.accentPink,
+            bordered: true,
           ),
           const SizedBox(height: AppSizes.spaceSm),
           Text(
@@ -125,11 +155,7 @@ class _PatternPanel extends StatelessWidget {
   }
 }
 
-/// Rute Belajar Lengkap (audit §5–§7): satu bagian utama, tanpa kartu
-/// video terpisah. Item menunjukkan status urutan (terkunki · belum
-/// dimulai · video selesai · tuntas) dan sumber persentase (§7):
-/// hasil post-test bila pernah dikerjakan, else penguasaan awal
-/// (diagnostik), else "Belum dinilai".
+/// Rute Belajar Lengkap dengan progress mastery dan navigasi ke materi.
 class _RouteCard extends StatelessWidget {
   const _RouteCard({
     required this.controller,
@@ -144,23 +170,25 @@ class _RouteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NeoCard(
-      padding: const EdgeInsets.all(AppSizes.spaceXl),
+      color: AppColors.surface,
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const SectionTitle(
             'Rute belajar lengkap',
-            icon: Icons.route,
+            icon: Icons.route_rounded,
+            iconBackground: AppColors.accentYellow,
             style: AppTextStyles.titleMd,
           ),
-          const SizedBox(height: AppSizes.spaceSm),
+          const SizedBox(height: AppSizes.spaceMd),
           for (int i = 0; i < result.learningPath.length; i++)
             _RouteItem(
               controller: controller,
-              result: result,
               nodeId: result.learningPath[i],
               step: i + 1,
               isRoot: result.learningPath[i] == root.id,
+              isLast: i == result.learningPath.length - 1,
             ),
         ],
       ),
@@ -168,106 +196,176 @@ class _RouteCard extends StatelessWidget {
   }
 }
 
-/// Satu baris rute: status urutan + sumber persentase + tindakan.
 class _RouteItem extends StatelessWidget {
   const _RouteItem({
     required this.controller,
-    required this.result,
     required this.nodeId,
     required this.step,
     required this.isRoot,
+    required this.isLast,
   });
 
   final AppController controller;
-  final DiagnosticResult result;
   final String nodeId;
   final int step;
   final bool isRoot;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final ConceptNode? node = controller.graph.node(nodeId);
-    final bool studied = controller.isStudied(nodeId);
-    final RemedialSession? session = controller.sessionFor(nodeId);
-    final bool finished = controller.isFinished(nodeId);
-    final bool locked = !controller.isRouteUnlocked(nodeId);
+    final NodeProgressInfo info = controller.nodeProgress(nodeId);
+    final RemedialSession? session = info.session;
+    final bool studied = info.studied;
+    final bool finished = info.finished;
+    final bool locked = info.locked;
+    final double? barValue = info.barValue;
 
-    // (§7) Sumber persentase: hasil post-test > penguasaan awal
-    // (diagnostik) > belum dinilai. 0% tetap tampil sebagai 0%.
     final String masteryLine;
-    final double? barValue;
     if (session != null) {
-      barValue = session.score / 100;
-      masteryLine = 'Hasil post-test: ${session.score}% · '
+      masteryLine = 'Post-test: ${session.score}% · '
           '${session.passed ? 'lulus' : 'belum lulus'}';
-    } else if (result.nodeMastery[nodeId] != null) {
-      barValue = result.nodeMastery[nodeId];
-      masteryLine = 'Penguasaan awal: ${Formatters.percent(barValue!)}';
+    } else if (barValue != null) {
+      masteryLine = 'Penguasaan awal: ${Formatters.percent(barValue)}';
     } else {
-      barValue = null;
       masteryLine = 'Belum dinilai';
     }
 
-    final String statusLine;
+    final String statusLabel;
+    final Color statusBg;
     final IconData statusIcon;
-    if (!studied) {
-      statusLine = 'Belum dimulai';
-      statusIcon = Icons.circle_outlined;
+    if (locked) {
+      statusLabel = 'Terkunci';
+      statusBg = AppColors.surfaceWarm;
+      statusIcon = Icons.lock_outline;
     } else if (finished) {
-      statusLine = 'Tuntas';
-      statusIcon = Icons.check_circle;
+      statusLabel = 'Tuntas';
+      statusBg = AppColors.accentGreen;
+      statusIcon = Icons.check_circle_outline;
+    } else if (session != null && !session.passed) {
+      statusLabel = 'Belum tuntas';
+      statusBg = AppColors.accentPeach;
+      statusIcon = Icons.replay_outlined;
+    } else if (studied) {
+      statusLabel = 'Video selesai · Post-test';
+      statusBg = AppColors.accentYellow;
+      statusIcon = Icons.quiz_outlined;
     } else {
-      statusLine = 'Video selesai · menunggu post-test';
-      statusIcon = Icons.hourglass_top;
+      statusLabel = 'Belum dimulai';
+      statusBg = AppColors.accentBlue;
+      statusIcon = Icons.play_circle_outline;
     }
 
+    final Color stepBg = locked
+        ? AppColors.surfaceWarm
+        : (finished ? AppColors.accentGreen : AppColors.accentYellow);
+
+    final Color barColor = locked
+        ? AppColors.inkMuted
+        : (info.isMasteryOk ? AppColors.accentGreen : AppColors.accentPink);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSizes.spaceMd),
+      padding: EdgeInsets.only(bottom: isLast ? 0 : AppSizes.spaceMd),
       child: NeoCard(
-        padding: const EdgeInsets.all(AppSizes.spaceLg),
+        color: locked ? AppColors.surfaceWarm : AppColors.surface,
+        borderWidth: locked ? AppSizes.borderThin : AppSizes.borderThick,
+        elevated: !locked,
+        padding: const EdgeInsets.all(AppSizes.spaceMd),
+        semanticLabel: '${info.title}, $statusLabel',
         onTap: () => Flows.openRemedial(context, nodeId),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            CircleAvatar(
-              radius: 16,
-              backgroundColor:
-                  locked ? AppColors.surface : AppColors.accentYellow,
-              child: locked
-                  ? const Icon(Icons.lock, size: 14, color: AppColors.ink)
-                  : Text('$step', style: AppTextStyles.caption),
-            ),
-            const SizedBox(width: AppSizes.spaceMd),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    node?.title ?? nodeId,
-                    style: AppTextStyles.bodyMd
-                        .copyWith(fontWeight: FontWeight.w900),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: AppSizes.spaceXs),
-                  Text(statusLine, style: AppTextStyles.labelMd),
-                  Text(
-                    isRoot ? 'Akar masalah · $masteryLine' : masteryLine,
-                    style: AppTextStyles.labelMd,
-                  ),
-                  if (barValue != null) ...<Widget>[
-                    const SizedBox(height: AppSizes.spaceXs),
-                    NeoProgressBar(
-                      value: barValue,
-                      height: 6,
-                      color: barValue >= AppConstants.masteryRatio
-                          ? AppColors.accentGreen
-                          : AppColors.accentPink,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSizes.spaceSm,
+                      vertical: AppSizes.spaceXs,
                     ),
-                  ],
-                ],
-              ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: stepBg,
+                      borderRadius: AppSizes.radius(AppSizes.radiusChip),
+                      border: Border.all(
+                        color: AppColors.ink,
+                        width: AppSizes.borderThin,
+                      ),
+                    ),
+                    child: finished
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 17,
+                            color: AppColors.ink,
+                          )
+                        : Text(
+                            '$step',
+                            style: AppTextStyles.titleSm.copyWith(
+                              color:
+                                  locked ? AppColors.inkMuted : AppColors.ink,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: AppSizes.spaceMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        info.title,
+                        style: AppTextStyles.titleSm,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: AppSizes.spaceXs),
+                      Wrap(
+                        spacing: AppSizes.spaceXs,
+                        runSpacing: AppSizes.spaceXs,
+                        children: <Widget>[
+                          Pill(
+                            label: statusLabel,
+                            icon: statusIcon,
+                            background: statusBg,
+                            bordered: true,
+                          ),
+                          if (isRoot)
+                            const Pill(
+                              label: 'Akar masalah',
+                              background: AppColors.accentPink,
+                              bordered: true,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSizes.spaceXs),
+                      Text(
+                        masteryLine,
+                        style: AppTextStyles.labelSm.copyWith(
+                          color: AppColors.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSizes.spaceXs),
+                const ExcludeSemantics(
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ],
             ),
-            Icon(statusIcon, size: 20, color: AppColors.ink),
+            if (barValue != null) ...<Widget>[
+              const SizedBox(height: AppSizes.spaceMd),
+              NeoProgressBar(
+                value: barValue,
+                height: 12,
+                color: barColor,
+              ),
+            ],
           ],
         ),
       ),
@@ -275,28 +373,53 @@ class _RouteItem extends StatelessWidget {
   }
 }
 
-/// Fitur lama yang dipertahankan (§7): kartu penguatan.
 class _EncourageCard extends StatelessWidget {
   const _EncourageCard();
 
   @override
   Widget build(BuildContext context) {
-    return const NeoCard(
+    return NeoCard(
+      color: AppColors.surfaceWarm,
+      borderWidth: AppSizes.borderThin,
+      shadowOffset: AppSizes.shadowSmallOffset,
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(Icons.psychology_alt_outlined,
-              size: 24, color: AppColors.accentBlue),
-          SizedBox(width: AppSizes.spaceMd),
+          ExcludeSemantics(
+            child: Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.accentBlue,
+                borderRadius: AppSizes.radius(AppSizes.radiusChip),
+                border: Border.all(
+                  color: AppColors.ink,
+                  width: AppSizes.borderThin,
+                ),
+              ),
+              child: const Icon(
+                Icons.psychology_alt_outlined,
+                size: 18,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSizes.spaceMd),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Normal & wajar!', style: AppTextStyles.titleSm),
+                const Text('Normal & wajar!', style: AppTextStyles.titleSm),
+                const SizedBox(height: AppSizes.spaceXs),
                 Text(
                   'Banyak siswa kelas 10 mengalami kendala serupa di awal '
                   'semester. Pelajari rumus inti dan poin kuncinya, lalu uji '
                   'dengan post-test.',
-                  style: AppTextStyles.bodyMd,
+                  style: AppTextStyles.bodyMd.copyWith(
+                    color: AppColors.inkMuted,
+                  ),
                 ),
               ],
             ),

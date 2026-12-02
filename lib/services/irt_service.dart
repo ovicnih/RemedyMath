@@ -65,6 +65,13 @@ class IrtService {
 
   bool isMastered(double theta) => theta >= AppConstants.masteryTheta;
 
+  /// Normalisasi nilai θ ke rentang [minFraction]..1.0 berdasarkan
+  /// [AppConstants.thetaMin]..[AppConstants.thetaMax].
+  double normalizeTheta(double theta, {double minFraction = 0.0}) =>
+      ((theta - AppConstants.thetaMin) /
+              (AppConstants.thetaMax - AppConstants.thetaMin))
+          .clamp(minFraction, 1.0);
+
   // Abramowitz & Stegun 7.1.26.
   double _erf(double x) {
     final double sign = x < 0 ? -1 : 1;

@@ -1,139 +1,215 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 
-/// Tombol aksi utama gaya neobrutalism.
-///
-/// Bentuknya sama persis dengan `NeoCard` — radius 10, border 3 px,
-/// bayangan `Offset(4, 4)` — supaya tombol dan kartu terlihat sebagai satu
-/// keluarga bentuk. Yang berbeda hanya bayangan yang hilang saat tombol
-/// ditekan.
-///
-/// Spesifikasi asal: `UI-REFERENCE.md` §4.1 item 2 (`Mulai diagnostik`),
-/// §4.1 item 4 (`Mulai tes`), §4.2 item 6 (`Soal berikutnya`), §4.3 item 6
-/// (`Mulai belajar`), dan §4.4 item 4 (`Mulai post-test`).
-///
-/// ## State nonaktif
-///
-/// Desain membungkus tombol dengan `Opacity(0.50)`, bukan mengubah
-/// warnanya. Widget ini mereproduksi itu persis: isi tombol diredupkan ke
-/// 0.50 sementara warna, border, dan bayangan tetap utuh. Bayangan tidak
-/// dihapus hanya karena status berubah — bentuk tombol harus stabil.
-///
-/// ## Efek tombol tertekan
-///
-/// Bayangan ditahan selama tombol ditekan dan menghilang saat dilepas,
-/// sehingga tombol terasa "tenggelam" mengikuti jarum. Animasi memakai
-/// `AnimatedContainer` — animasi implisit bawaan Flutter, tanpa paket
-/// tambahan dan tanpa `AnimationController` manual.
+/// Tombol aksi Neo-Brutalism dengan *mechanical press* + *interruptible spring
+/// release*, fokus aksesibel, target sentuh >= 48dp, dan state disabled jelas.
 class NeoButton extends StatefulWidget {
   const NeoButton({
     super.key,
     required this.label,
     this.onPressed,
     this.color = AppColors.accentYellow,
+    this.foregroundColor = AppColors.ink,
     this.icon,
-    this.iconSize = 16,
+    this.iconSize = 18,
     this.expand = false,
+    this.compact = false,
     this.textStyle,
+    this.shadowOffset,
   });
 
-  /// Teks tombol. Dipakai juga sebagai label aksesibilitas.
   final String label;
-
-  /// Aksi saat ditekan. `null` berarti tombol nonaktif.
   final VoidCallback? onPressed;
-
-  /// Warna isi. Default kuning — CTA utama di semua halaman.
   final Color color;
-
-  /// Ikon opsional di sebelah teks. Panah CTA = `Icons.arrow_forward`.
+  final Color foregroundColor;
   final IconData? icon;
-
-  /// Ukuran ikon. Desain memakai 16 px untuk panah CTA.
   final double iconSize;
-
-  /// Jika `true`, tombol memakai lebar penuh kontainer.
   final bool expand;
-
-  /// Gaya teks. Default [AppTextStyles.labelStrong] (15 w900).
+  final bool compact;
   final TextStyle? textStyle;
+  final Offset? shadowOffset;
 
-  /// `true` kalau [onPressed] tidak null.
   bool get isEnabled => onPressed != null;
 
   @override
   State<NeoButton> createState() => _NeoButtonState();
 }
 
-class _NeoButtonState extends State<NeoButton> {
+class _NeoButtonState extends State<NeoButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pressCtrl;
   bool _pressed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _pressCtrl = AnimationController(
+      vsync: this,
+      value: 0.0,
+      lowerBound: -0.2,
+      upperBound: 1.2,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant NeoButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isEnabled && (_pressed || _pressCtrl.value != 0.0)) {
+      _pressed = false;
+      _pressCtrl.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pressCtrl.dispose();
+    super.dispose();
+  }
+
   void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
+    if (!widget.isEnabled || _pressed == value) return;
+    _pressed = value;
+    if (AppMotion.isReduced(context)) {
+      _pressCtrl.value = value ? 1.0 : 0.0;
+      return;
+    }
+    if (value) {
+      _pressCtrl.animateTo(
+        1.0,
+        duration: AppMotion.pressDown,
+        curve: AppMotion.easeOut,
+      );
+    } else {
+      _pressCtrl.animateWith(
+        SpringSimulation(
+          AppMotion.spatialSnappy,
+          _pressCtrl.value,
+          0.0,
+          _pressCtrl.velocity,
+        ),
+      );
+    }
+  }
+
+  void _handleTap() {
+    HapticFeedback.mediumImpact();
+    widget.onPressed?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final bool enabled = widget.isEnabled;
-
-    // Bayangan hilang hanya saat tombol ditekan. Pada state nonaktif
-    // bayangan tetap ada supaya bentuk tombol tidak berubah diam-diam.
-    final List<BoxShadow> shadow =
-        _pressed ? const <BoxShadow>[] : AppSizes.shadowCard;
-
-    final Widget label = Text(
-      widget.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: widget.textStyle ?? AppTextStyles.labelStrong,
+    final bool darkFill = widget.color == AppColors.ink;
+    final Offset restOffset = widget.shadowOffset ?? AppSizes.shadowOffset;
+    final BorderRadius borderRadius = AppSizes.radius(AppSizes.radiusCard);
+    final TextStyle resolvedTextStyle =
+        (widget.textStyle ?? AppTextStyles.labelStrong).copyWith(
+      color: widget.foregroundColor,
     );
 
-    final Widget row = Row(
+    final Widget content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
         if (widget.icon != null) ...<Widget>[
-          Icon(widget.icon, size: widget.iconSize, color: AppColors.ink),
+          ExcludeSemantics(
+            child: Icon(
+              widget.icon,
+              size: widget.iconSize,
+              color: widget.foregroundColor,
+            ),
+          ),
           const SizedBox(width: AppSizes.spaceSm),
         ],
-        // `Flexible` hanya aman pada Row dengan lebar terikat. Pada
-        // `MainAxisSize.min` (tombol ikut isi) label dibiarkan apa adanya,
-        // karena `Flexible` di sana bisa melempar overflow.
-        if (widget.expand) Flexible(child: label) else label,
+        Flexible(
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: resolvedTextStyle,
+          ),
+        ),
       ],
+    );
+
+    final Widget surfaceChild = Material(
+      type: MaterialType.transparency,
+      borderRadius: borderRadius,
+      clipBehavior: enabled ? Clip.antiAlias : Clip.none,
+      child: InkWell(
+        borderRadius: borderRadius,
+        focusColor: darkFill
+            ? AppColors.surface.withValues(alpha: 0.24)
+            : AppColors.ink.withValues(alpha: 0.12),
+        overlayColor: darkFill
+            ? WidgetStatePropertyAll<Color>(
+                AppColors.surface.withValues(alpha: 0.14),
+              )
+            : null,
+        onTap: enabled ? _handleTap : null,
+        onHighlightChanged: enabled ? _setPressed : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: widget.compact ? 48 : 50),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal:
+                  widget.compact ? AppSizes.spaceLg : AppSizes.spaceXl,
+              vertical: widget.compact ? AppSizes.spaceSm : AppSizes.spaceMd,
+            ),
+            child: Opacity(opacity: enabled ? 1.0 : 0.48, child: content),
+          ),
+        ),
+      ),
     );
 
     return Semantics(
       button: true,
       enabled: enabled,
+      excludeSemantics: true,
       label: widget.label,
-      child: GestureDetector(
-        onTap: widget.onPressed,
-        onTapDown: enabled ? (_) => _setPressed(true) : null,
-        onTapUp: enabled ? (_) => _setPressed(false) : null,
-        onTapCancel: enabled ? () => _setPressed(false) : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          curve: Curves.easeOut,
-          width: widget.expand ? double.infinity : null,
-          // Tanpa ini tinggi tombol hanya hasil isinya, bisa di bawah 48 px.
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.spaceXl,
-            vertical: AppSizes.spaceMd,
-          ),
-          decoration: BoxDecoration(
-            color: widget.color,
-            borderRadius: AppSizes.radius(AppSizes.radiusCard),
-            border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
-            boxShadow: shadow,
-          ),
-          child: Opacity(opacity: enabled ? 1 : 0.50, child: row),
-        ),
+      child: AnimatedBuilder(
+        animation: _pressCtrl,
+        child: surfaceChild,
+        builder: (_, Widget? child) {
+          final double t = enabled ? _pressCtrl.value.clamp(0.0, 1.0) : 0.0;
+          final List<BoxShadow>? boxShadow;
+          if (!enabled || t >= 0.95) {
+            boxShadow = null;
+          } else if (t == 0.0 && widget.shadowOffset == null) {
+            boxShadow = AppSizes.shadowCard;
+          } else {
+            boxShadow = AppSizes.shadow(
+              offset: Offset(
+                restOffset.dx * (1.0 - t),
+                restOffset.dy * (1.0 - t),
+              ),
+            );
+          }
+          return SizedBox(
+            width: widget.expand ? double.infinity : null,
+            child: Transform.translate(
+              offset: Offset(restOffset.dx * t, restOffset.dy * t),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: enabled ? widget.color : AppColors.surfaceWarm,
+                  borderRadius: borderRadius,
+                  border: Border.all(
+                    color: AppColors.ink,
+                    width: AppSizes.borderThick,
+                  ),
+                  boxShadow: boxShadow,
+                ),
+                child: child,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

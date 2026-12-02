@@ -8,15 +8,9 @@ import 'neo_card.dart';
 
 /// Kartu "Poin Kunci Ketuntasan" berisi daftar poin.
 ///
-/// Bentuk sesuai desain §4.4 item 3: kartu luar **hijau** `#A3F3B6`
-/// radius 10 border 3 px bayangan `Offset(4, 4)`, judul 19 w900 + ikon
-/// 23 px, lalu **tiga** kartu poin **putih** radius 10 border **2** px
-/// padding 12, ikon 19 px + teks 14 w700.
-///
-/// Menggantikan loop `Container` manual di `remedial_page.dart`, yang
-/// sebelumnya tidak punya border sama sekali dan memakai radius 12.
-///
-/// Spesifikasi asal: `UI-REFERENCE.md` §4.4 item 3.
+/// Mengikuti kaidah 60-30-10 Neo-Brutalism × Bento: kartu luar putih bersih,
+/// stempel ikon 28×28 hijau mint, lalu item poin hangat dengan lencana angka
+/// fleksibel agar aman di Dynamic Type 1.4x.
 class KeyPointList extends StatelessWidget {
   const KeyPointList({
     super.key,
@@ -29,7 +23,7 @@ class KeyPointList extends StatelessWidget {
   /// pesan kosong, bukan crash.
   final List<KeyPoint> points;
 
-  /// Judul kartu. Ada ikon kunang-kunang di sampingnya.
+  /// Judul kartu.
   final String title;
 
   /// Widget opsional di kanan judul, mis. `Pill`.
@@ -38,13 +32,31 @@ class KeyPointList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NeoCard(
-      color: AppColors.accentGreen,
+      color: AppColors.surface,
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.lightbulb_rounded, size: 23, color: AppColors.ink),
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.accentGreen,
+                  borderRadius: AppSizes.radius(AppSizes.radiusChip),
+                  border: Border.all(
+                    color: AppColors.ink,
+                    width: AppSizes.borderThin,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.lightbulb_rounded,
+                  size: 16,
+                  color: AppColors.ink,
+                ),
+              ),
               const SizedBox(width: AppSizes.spaceSm),
               Expanded(child: Text(title, style: AppTextStyles.titleMd)),
               if (trailing != null) trailing!,
@@ -52,14 +64,14 @@ class KeyPointList extends StatelessWidget {
           ),
           const SizedBox(height: AppSizes.spaceMd),
           if (points.isEmpty)
-            const Text(
+            Text(
               'Belum ada poin kunci untuk konsep ini.',
-              style: AppTextStyles.labelMd,
+              style: AppTextStyles.bodyMd.copyWith(color: AppColors.inkMuted),
             )
           else
-            for (final KeyPoint k in points) ...<Widget>[
-              KeyPointTile(point: k),
-              if (k != points.last) const SizedBox(height: AppSizes.spaceSm),
+            for (int i = 0; i < points.length; i++) ...<Widget>[
+              KeyPointTile(point: points[i], number: i + 1),
+              if (i < points.length - 1) const SizedBox(height: AppSizes.spaceSm),
             ],
         ],
       ),
@@ -67,35 +79,69 @@ class KeyPointList extends StatelessWidget {
   }
 }
 
-/// Satu poin: kartu putih radius 10, border 2 px, padding 12, ikon
-/// centang + judul + detail.
+/// Satu poin: kartu hangat radius 10, border 2 px, padding 12, badge
+/// nomor/centang fleksibel + judul + detail.
 class KeyPointTile extends StatelessWidget {
-  const KeyPointTile({super.key, required this.point});
+  const KeyPointTile({super.key, required this.point, this.number});
 
   /// Data satu poin dari [ConceptNode.keyPoints].
   final KeyPoint point;
+
+  /// Nomor urut opsional untuk memperkuat scanability.
+  final int? number;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(AppSizes.spaceMd),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppSizes.radius(AppSizes.radiusCard),
+        color: AppColors.surfaceWarm,
+        borderRadius: AppSizes.radius(AppSizes.radiusChip),
         border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Icon(Icons.check_circle_rounded, size: 19, color: AppColors.ink),
-          const SizedBox(width: AppSizes.spaceSm),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.accentGreen,
+                borderRadius: AppSizes.radius(6),
+                border: Border.all(
+                  color: AppColors.ink,
+                  width: AppSizes.borderThin,
+                ),
+              ),
+              child: number != null
+                  ? Text(
+                      '$number',
+                      style: AppTextStyles.caption.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.check_rounded,
+                      size: 15,
+                      color: AppColors.ink,
+                    ),
+            ),
+          ),
+          const SizedBox(width: AppSizes.spaceMd),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(point.title, style: AppTextStyles.labelMd),
+                Text(point.title, style: AppTextStyles.titleSm),
                 const SizedBox(height: AppSizes.spaceXs),
-                Text(point.detail, style: AppTextStyles.labelMd),
+                Text(
+                  point.detail,
+                  style: AppTextStyles.bodyMd.copyWith(
+                    color: AppColors.inkMuted,
+                  ),
+                ),
               ],
             ),
           ),

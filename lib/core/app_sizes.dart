@@ -2,83 +2,69 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 
-/// Token bentuk, border, bayangan, dan spasi untuk gaya neobrutalism.
-///
-/// Nilai diambil dari [UI-REFERENCE.md](UI-REFERENCE.md) §5.3. Ciri
-/// neobrutalism: border tebal, bayangan tajam tanpa blur, dan radius kecil.
-///
-/// Bayangan selalu memakai warna tinta ([AppColors.ink]) dan selalu
-/// `blurRadius: 0` serta `spreadRadius: 0` — tidak pernah ada bayangan
-/// lembut. Warna bayangan tidak boleh didefinisikan di luar
-/// `app_colors.dart` (TASK 2.5).
+/// Token bentuk, border, bayangan tajam, dan spasi — Neo-Brutalism × Bento.
 class AppSizes {
   const AppSizes._();
 
   // --- Radius -------------------------------------------------------------
 
-  /// Sudut kartu. Semua kartu memakai nilai ini.
-  static const double radiusCard = 10;
+  /// Sudut kartu Bento utama.
+  static const double radiusCard = 16;
 
-  /// Sudut chip: eyebrow, badge kelas, badge huruf opsi.
-  static const double radiusChip = 8;
+  /// Sudut chip, eyebrow, badge kelas, dan kotak ikon stamp.
+  static const double radiusChip = 10;
 
-  /// Sudut penuh untuk nav pill, progress track, dan avatar.
+  /// Sudut dock navigasi melayang.
+  static const double radiusDock = 22;
+
+  /// Sudut kapsul penuh untuk pill dan progress bar.
   static const double radiusPill = 999;
 
-  /// Tanpa pembulatan sama sekali: isi progress bar, header, footer.
+  /// Sudut siku-siku.
   static const double radiusSquare = 0;
 
   // --- Border -------------------------------------------------------------
 
-  /// Border tebal: kartu, tombol, logo, avatar, progress track.
-  static const double borderThick = 3;
+  /// Border utama kartu, tombol, dock, avatar.
+  static const double borderThick = 2.5;
 
-  /// Border tipis: eyebrow, badge kelas, badge huruf, kartu poin kunci.
+  /// Border sekunder chip, eyebrow, badge ikon, kartu netral.
   static const double borderThin = 2;
 
-  /// Border hairline: radio tidak aktif saja.
+  /// Border hairline (radio nonaktif / pembatas ringan).
   static const double borderHairline = 1;
 
-  // --- Bayangan ------------------------------------------------------------
+  // --- Bayangan tajam -----------------------------------------------------
 
-  /// Offset bayangan standar untuk kartu dan tombol.
+  /// Offset bayangan standar kartu dan tombol.
   static const Offset shadowOffset = Offset(4, 4);
+
+  /// Offset bayangan ringkas untuk sticker pill dan kotak ikon.
+  static const Offset shadowSmallOffset = Offset(2.5, 2.5);
 
   /// Offset bayangan logo.
   static const Offset shadowLogo = Offset(3, 3);
 
-  /// Offset bayangan slot ilustrasi.
+  /// Offset bayangan hero / art card.
   static const Offset shadowArt = Offset(5, 5);
 
-  /// Neobrutalism tidak pernah memakai blur.
+  /// Neo-Brutalism tidak memakai blur.
   static const double shadowBlur = 0;
 
-  /// Neobrutalism tidak pernah memakai spread.
+  /// Neo-Brutalism tidak memakai spread.
   static const double shadowSpread = 0;
 
-  // --- Spasi --------------------------------------------------------------
+  // --- Spasi (ritme 4/8 dp) -----------------------------------------------
 
-  /// Jarak antar-elemen kecil.
   static const double spaceXs = 4;
-
-  /// Jarak di dalam chip.
   static const double spaceSm = 8;
-
-  /// Jarak di dalam kartu kecil.
   static const double spaceMd = 12;
-
-  /// Jarak antar-kolom, padding kartu sedang.
   static const double spaceLg = 16;
-
-  /// Padding kartu besar.
   static const double spaceXl = 24;
+  static const double space2xl = 32;
 
-  // --- Helper ---------------------------------------------------------------
+  // --- Helper -------------------------------------------------------------
 
-  /// Bayangan neobrutalism standar untuk kartu dan tombol.
-  ///
-  /// [offset] boleh dioverride untuk bayangan yang lebih dekat seperti
-  /// logo ([shadowLogo]) atau ilustrasi ([shadowArt]).
   static List<BoxShadow> shadow({Offset? offset}) => <BoxShadow>[
         BoxShadow(
           color: AppColors.ink,
@@ -91,13 +77,14 @@ class AppSizes {
   /// Bayangan Offset(4, 4) — bentuk default.
   static List<BoxShadow> get shadowCard => shadow();
 
-  /// Bayangan Offset(3, 3) untuk logo.
+  /// Bayangan Offset(2.5, 2.5) — sticker & chip.
+  static List<BoxShadow> get shadowSmall => shadow(offset: shadowSmallOffset);
+
+  /// Bayangan Offset(3, 3) — logo.
   static List<BoxShadow> get shadowLogoOffset => shadow(offset: shadowLogo);
 
-  /// Bayangan Offset(5, 5) untuk slot ilustrasi.
+  /// Bayangan Offset(5, 5) — hero card.
   static List<BoxShadow> get shadowArtOffset => shadow(offset: shadowArt);
 
-  /// Sudut dengan nilai yang diminta, untuk dipakai pada
-  /// `BorderRadius.circular`.
   static BorderRadius radius(double value) => BorderRadius.circular(value);
 }

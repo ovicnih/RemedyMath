@@ -11,16 +11,26 @@ import '../../models/models.dart';
 import '../flows.dart';
 import '../widgets/common.dart';
 
-/// Theta dinormalisasi ke rentang -3..+3 agar bisa dipakai langsung
-/// sebagai `value` [NeoProgressBar].
-///
-/// Fungsi ini menggantikan perhitungan inline di `ThetaScale` lama, yang
-/// dihapus pada Tahap 3.5 karena memakai `Stack` + `Positioned`.
-double _thetaFraction(double theta) => ((theta + 3) / 6).clamp(0.0, 1.0);
+part 'progress_sections.dart';
 
-/// Tab Progres: perkembangan θ, penguasaan materi, riwayat sesi, profil.
-class ProgressPage extends StatelessWidget {
+/// Tab Progres: perkembangan θ, penguasaan materi, riwayat sesi, dan profil.
+class ProgressPage extends StatefulWidget {
   const ProgressPage({super.key});
+
+  @override
+  State<ProgressPage> createState() => _ProgressPageState();
+}
+
+class _ProgressPageState extends State<ProgressPage> {
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    final bool next = notification.metrics.pixels > 4;
+    if (next != _scrolled) {
+      setState(() => _scrolled = next);
+    }
+    return false;
+  }
 
   Future<void> _reset(BuildContext context) async {
     final AppController c = context.read<AppController>();
@@ -28,10 +38,41 @@ class ProgressPage extends StatelessWidget {
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         title: const Text('Hapus semua data?'),
-        content: const Text('Profil, hasil diagnostik, dan riwayat akan dihapus dari perangkat.'),
+        content: const Text(
+          'Profil, hasil diagnostik, dan riwayat akan dihapus dari perangkat.',
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(
+          AppSizes.spaceLg,
+          0,
+          AppSizes.spaceLg,
+          AppSizes.spaceLg,
+        ),
         actions: <Widget>[
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Hapus')),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: NeoButton(
+                  expand: true,
+                  compact: true,
+                  color: AppColors.surface,
+                  shadowOffset: AppSizes.shadowSmallOffset,
+                  label: 'Batal',
+                  onPressed: () => Navigator.pop(ctx, false),
+                ),
+              ),
+              const SizedBox(width: AppSizes.spaceSm),
+              Expanded(
+                child: NeoButton(
+                  expand: true,
+                  compact: true,
+                  color: AppColors.accentPink,
+                  shadowOffset: AppSizes.shadowSmallOffset,
+                  label: 'Hapus',
+                  onPressed: () => Navigator.pop(ctx, true),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -42,262 +83,243 @@ class ProgressPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppController c = context.watch<AppController>();
     final DiagnosticResult? r = c.latestResult;
-    final List<ThetaPoint> hist = c.history.length > 8
-        ? c.history.sublist(c.history.length - 8)
-        : c.history;
-    final int totalNodes = c.graph.ordered.length;
-    final int passedCount =
-        c.graph.ordered.where((ConceptNode n) => c.isPassed(n.id)).length;
-    final double passedRatio = totalNodes == 0 ? 0 : passedCount / totalNodes;
+    final List<ThetaPoint> hist = c.recentHistory(8);
 
     return Scaffold(
-      appBar: remediAppBar(context, 'Progres'),
+      backgroundColor: AppColors.background,
+      appBar: remediAppBar(context, 'Progres', showBorder: _scrolled),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSizes.spaceLg,
-            AppSizes.spaceXs,
-            AppSizes.spaceLg,
-            AppSizes.spaceXl,
-          ),
-          children: <Widget>[
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.spaceLg,
+                  AppSizes.spaceSm,
+                  AppSizes.spaceLg,
+                  AppSizes.space2xl,
+                ),
                 children: <Widget>[
-                  Expanded(
-                    child: NeoCard(
-                      color: AppColors.accentBlue,
-                      padding: const EdgeInsets.all(AppSizes.spaceLg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          const Text('SKOR θ TERBARU',
-                              style: AppTextStyles.eyebrow),
-                          const SizedBox(height: AppSizes.spaceSm),
-                          Text(
-                            r == null ? '–' : Formatters.theta(r.theta),
-                            style: AppTextStyles.displayNum,
-                          ),
-                          const Spacer(),
-                          const SizedBox(height: AppSizes.spaceXs),
-                          Text(
-                            r == null
-                                ? 'Belum ada tes'
-                                : c.irt.proficiencyLabel(r.theta),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.labelMd,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSizes.spaceMd),
-                  Expanded(
-                    child: NeoCard(
-                      color: AppColors.accentGreen,
-                      padding: const EdgeInsets.all(AppSizes.spaceLg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          const Text('KETUNTASAN',
-                              style: AppTextStyles.eyebrow),
-                          const SizedBox(height: AppSizes.spaceSm),
-                          Text(
-                            '$passedCount/$totalNodes',
-                            style: AppTextStyles.displayNum,
-                          ),
-                          const Spacer(),
-                          const SizedBox(height: AppSizes.spaceSm),
-                          NeoProgressBar(
-                            value: passedRatio,
-                            height: 10,
-                            color: AppColors.accentYellow,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSizes.spaceLg),
-            NeoCard(
-              padding: const EdgeInsets.all(AppSizes.spaceLg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const SectionTitle('Perkembangan Kemampuan (θ)',
-                      icon: Icons.show_chart),
+                  const NeoReveal(index: 0, child: _ProgressMasthead()),
                   const SizedBox(height: AppSizes.spaceMd),
-                  if (r == null)
-                    const Text('Belum ada data. Kerjakan tes diagnostik terlebih dahulu.',
-                        style: AppTextStyles.bodyMd)
-                  else ...<Widget>[
-                    NeoProgressBar(value: _thetaFraction(r.theta), height: 20),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: <Widget>[
-                        const Expanded(
-                          child: Text(
-                            'Perlu pendampingan',
-                            style: AppTextStyles.caption,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Batas tuntas (θ ≥ ${AppConstants.masteryTheta.toStringAsFixed(1)})',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.caption,
-                          ),
-                        ),
-                        const Expanded(
-                          child: Text(
-                            'Mandiri',
-                            textAlign: TextAlign.end,
-                            style: AppTextStyles.caption,
-                          ),
-                        ),
-                      ],
+                  NeoReveal(
+                    index: 1,
+                    child: _ProgressKpiBento(controller: c, result: r),
+                  ),
+                  const SizedBox(height: AppSizes.spaceLg),
+                  NeoReveal(
+                    index: 2,
+                    child: _ThetaChartCard(
+                      controller: c,
+                      result: r,
+                      history: hist,
                     ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 140,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          for (final ThetaPoint p in hist)
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 3),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: <Widget>[
-                                    Text(p.theta.toStringAsFixed(1),
-                                        style: AppTextStyles.mathInline.copyWith(fontSize: 10)),
-                                    const SizedBox(height: 4),
-                                    Flexible(
-                                      child: FractionallySizedBox(
-                                        heightFactor: ((p.theta + 3) / 6).clamp(0.05, 1.0),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: p.theta >= AppConstants.masteryTheta
-                                                ? AppColors.accentGreen
-                                                : AppColors.accentBlue,
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
+                  ),
+                  const SizedBox(height: AppSizes.spaceLg),
+                  if (r != null) ...<Widget>[
+                    NeoReveal(
+                      index: 3,
+                      child: _SubConceptMasteryCard(controller: c),
+                    ),
+                    const SizedBox(height: AppSizes.spaceLg),
+                  ],
+                  NeoReveal(
+                    index: r == null ? 3 : 4,
+                    child: const SectionTitle(
+                      'Riwayat Sesi Remedial',
+                      icon: Icons.history_rounded,
+                    ),
+                  ),
+                  const SizedBox(height: AppSizes.spaceMd),
+                  if (c.sessions.isEmpty)
+                    NeoReveal(
+                      index: r == null ? 4 : 5,
+                      child: const EmptyState(
+                        icon: Icons.history_edu,
+                        title: 'Belum ada sesi',
+                        message:
+                            'Riwayat post-test remedial akan muncul di sini.',
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text('${c.history.length} pengukuran • terakhir ${hist.isEmpty ? '-' : hist.last.label}',
-                        style: AppTextStyles.labelMd.copyWith(color: AppColors.ink)),
-                  ],
+                    )
+                  else
+                    for (int i = 0; i < c.sessions.length; i++)
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSizes.spaceMd),
+                        child: SessionTile(
+                          title: c.sessions[i].title,
+                          dateLabel: Formatters.shortDate(c.sessions[i].date),
+                          subtitle: c.sessions[i].label,
+                          score: c.sessions[i].score,
+                          passed: c.sessions[i].passed,
+                          onAction: () =>
+                              Flows.openRemedial(context, c.sessions[i].nodeId),
+                        ),
+                      ),
+                  const SizedBox(height: AppSizes.spaceSm),
+                  _ProfileFooterCard(
+                    profile: c.profile,
+                    onReset: () => _reset(context),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            if (r != null)
-              NeoCard(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    const SectionTitle('Penguasaan Sub-konsep', icon: Icons.hub_outlined),
-                    const SizedBox(height: 12),
-                    for (final ConceptNode n in c.graph.ordered)
-                      if (r.nodeMastery.containsKey(n.id))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  Expanded(child: Text(n.shortTitle, style: AppTextStyles.bodyMd)),
-                                  Text(Formatters.percent(r.nodeMastery[n.id]!),
-                                      style: AppTextStyles.labelMd),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              NeoProgressBar(
-                                value: r.nodeMastery[n.id],
-                                height: 8,
-                                color: r.nodeMastery[n.id]! >=
-                                        AppConstants.masteryRatio
-                                    ? AppColors.accentGreen
-                                    : AppColors.accentPink,
-                              ),
-                            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressMasthead extends StatelessWidget {
+  const _ProgressMasthead();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const EyebrowLabel(
+          label: 'ANALITIK KEMAMPUAN',
+          color: AppColors.accentBlue,
+        ),
+        const SizedBox(height: AppSizes.spaceSm),
+        Text.rich(
+          TextSpan(
+            text: 'Perkembangan belajarmu',
+            children: <InlineSpan>[
+              TextSpan(
+                text: '.',
+                style: AppTextStyles.displayLg.copyWith(
+                  color: AppColors.accentPink,
+                ),
+              ),
+            ],
+          ),
+          style: AppTextStyles.displayLg,
+        ),
+      ],
+    );
+  }
+}
+
+class _ProgressKpiBento extends StatelessWidget {
+  const _ProgressKpiBento({required this.controller, required this.result});
+
+  final AppController controller;
+  final DiagnosticResult? result;
+
+  @override
+  Widget build(BuildContext context) {
+    final DiagnosticResult? r = result;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            flex: 7,
+            child: NeoCard(
+              color: AppColors.accentBlue,
+              padding: const EdgeInsets.all(AppSizes.spaceMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('SKOR IRT (θ)', style: AppTextStyles.eyebrow),
+                  ),
+                  const SizedBox(height: AppSizes.spaceSm),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: r == null
+                        ? const Text('–', style: AppTextStyles.statNumber)
+                        : NeoCountUp(
+                            value: r.theta,
+                            builder: (_, double v) => Text(
+                              Formatters.theta(v),
+                              style: AppTextStyles.statNumber,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: AppSizes.spaceXs),
+                  Text(
+                    r == null
+                        ? 'Belum ada tes'
+                        : controller.irt.proficiencyLabel(r.theta),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.labelMd,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSizes.spaceMd),
+          Expanded(
+            flex: 5,
+            child: NeoCard(
+              color: AppColors.surface,
+              padding: const EdgeInsets.all(AppSizes.spaceMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child:
+                              Text('KETUNTASAN', style: AppTextStyles.eyebrow),
+                        ),
+                      ),
+                      const SizedBox(width: AppSizes.spaceXs),
+                      ExcludeSemantics(
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.accentGreen,
+                            borderRadius: AppSizes.radius(6),
+                            border: Border.all(
+                              color: AppColors.ink,
+                              width: AppSizes.borderThin,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.verified_outlined,
+                            size: 14,
+                            color: AppColors.ink,
                           ),
                         ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 16),
-            const SectionTitle('Riwayat Sesi Remedial', icon: Icons.history),
-            const SizedBox(height: 8),
-            if (c.sessions.isEmpty)
-              const EmptyState(
-                icon: Icons.history_edu,
-                title: 'Belum ada sesi',
-                message: 'Riwayat post-test remedial akan muncul di sini.',
-              )
-            else
-              for (final RemedialSession s in c.sessions)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: SessionTile(
-                    title: s.title,
-                    dateLabel: Formatters.shortDate(s.date),
-                    subtitle: s.label,
-                    score: s.score,
-                    passed: s.passed,
-                    onAction: () => Flows.openRemedial(context, s.nodeId),
+                      ),
+                    ],
                   ),
-                ),
-            const SizedBox(height: 16),
-            NeoCard(
-              child: Row(
-                children: <Widget>[
-                  ProfileAvatar(
-                    size: 48,
-                    photoPath: c.profile?.photoPath,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(c.profile?.name ?? '-', style: AppTextStyles.titleMd),
-                        Text(
-                          <String>[
-                            c.profile?.className ?? '',
-                            if ((c.profile?.school ?? '').isNotEmpty) c.profile!.school,
-                          ].join(' • '),
-                          style: AppTextStyles.labelMd,
-                        ),
-                      ],
+                  const SizedBox(height: AppSizes.spaceSm),
+                  Center(
+                    child: NeoArcGauge(
+                      fraction: controller.passedRatio,
+                      centerValue:
+                          '${controller.passedCount}/${controller.totalNodes}',
+                      centerSuffix: 'tuntas',
+                      size: 76,
+                      semanticLabel:
+                          'Ketuntasan ${controller.passedCount} dari ${controller.totalNodes} sub-konsep',
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Hapus data',
-                    onPressed: () => _reset(context),
-                    icon: const Icon(Icons.logout, color: AppColors.accentPink),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

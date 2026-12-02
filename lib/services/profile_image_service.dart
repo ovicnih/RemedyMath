@@ -1,6 +1,12 @@
+import 'dart:convert';
+import 'dart:io' show File;
+import 'dart:math' show max;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart' show FileImage;
 import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 
 /// Ukuran gambar dalam piksel — dipakai layar crop untuk menghitung
 /// skala awal dan batas geser.
@@ -23,28 +29,89 @@ class CropRegion {
   final int size;
 }
 
-/// Layanan pengolahan foto profil: crop persegi 1:1 + resize seragam.
+/// Hasil pemilihan foto dari galeri berupa byte mentah dan path sumber.
+class PickedProfilePhoto {
+  const PickedProfilePhoto({
+    required this.rawBytes,
+    required this.originalPath,
+  });
+
+  final List<int> rawBytes;
+  final String originalPath;
+}
+
+/// Layanan pengolahan dan penyimpanan foto profil.
 ///
-/// Alur setelah umpan balik pengguna (8 Part 3): pengguna memilih area
-/// crop sendiri di layar interaktif (`crop_page.dart`), layar mengirim
-/// [CropRegion] ke [cropRect]. Posisi awal pemilihan area adalah
-/// [baseline] — crop pusat dari sisi terpendek — supaya pengguna yang
-/// tidak menggeser apa pun tetap mendapat hasil lama yang benar.
-///
-/// Keluaran selalu 512x512 JPEG q85 sehingga proporsi avatar 1:1 penuh.
-///
-/// Memakai package `image` (pure Dart) — tanpa konfigurasi native, jadi
-/// jalurnya identik untuk Android dan web.
+/// Seluruh akses `ImagePicker`, file I/O lokal, encoding base64 Web, dan
+/// cache eviction berada di sini agar widget UI tetap bersih (`AGENTS.md §3`).
 class ProfileImageService {
   const ProfileImageService._();
 
-  /// Sisi keluaran (persegi). 512 px cukup untuk avatar terbesar di UI
-  /// (kesan tetap tajam sampai DPR 3x pada avatar 160 px).
   static const int outputSize = 512;
-
-  /// Kualitas JPEG keluaran (0-100); 85 seimbang antara ukuran kecil
-  /// dan tajam, cocok untuk penyimpanan base64 di SharedPreferences.
   static const int jpegQuality = 85;
+
+  /// Membuka pemilih gambar galeri dengan batas ukuran pratinjau ringan.
+  static Future<PickedProfilePhoto?> pickFromGallery({
+    ImagePicker? picker,
+  }) async {
+    final ImagePicker resolved = picker ?? ImagePicker();
+    final XFile? image = await resolved.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 2048,
+      maxHeight: 2048,
+      imageQuality: 90,
+    );
+    if (image == null) return null;
+    final List<int> raw = await image.readAsBytes();
+    return PickedProfilePhoto(rawBytes: raw, originalPath: image.path);
+  }
+
+  /// Menyimpan byte hasil crop ke storage sesuai platform dan mengembalikan
+  /// string path/data untuk disimpan ke [UserProfile.photoPath].
+  static Future<String> persistCroppedBytes({
+    required Uint8List bytes,
+    required String originalPath,
+  }) async {
+    if (kIsWeb) {
+      return base64Encode(bytes);
+    }
+    final String outPath = croppedFilePath(originalPath);
+    final File outFile = File(outPath);
+    await outFile.writeAsBytes(bytes);
+    await evictCachedPath(outPath);
+    return outPath;
+  }
+
+  /// Fallback penyimpanan ketika format gambar gagal didecode oleh editor crop.
+  static Future<String> persistRawFallback({
+    required List<int> rawBytes,
+    required String originalPath,
+  }) async {
+    if (kIsWeb) {
+      return base64Encode(rawBytes);
+    }
+    return originalPath;
+  }
+
+  /// Membersihkan cache gambar lokal (no-op di Web atau path kosong).
+  static Future<void> evictCachedPath(String? photoPath) async {
+    if (kIsWeb || photoPath == null || photoPath.isEmpty) return;
+    try {
+      await FileImage(File(photoPath)).evict();
+    } catch (_) {}
+  }
+
+  /// Menghasilkan inisial profil secara aman dari input nama (anti-RangeError
+  /// saat string hanya berisi spasi).
+  static String safeInitials(String rawName, {String fallback = '?'}) {
+    final String trimmed = rawName.trim();
+    if (trimmed.isEmpty) return fallback;
+    final List<String> parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length == 1) {
+      return parts.first[0].toUpperCase();
+    }
+    return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
+  }
 
   /// Ambil ukuran gambar tanpa kerja encode (untuk layar crop).
   ///
@@ -72,13 +139,7 @@ class ProfileImageService {
     );
   }
 
-  /// Potong tepat [region] dari gambar lalu keluarkan JPEG persegi
-  /// [outputSize].
-  ///
-  /// Region dimasukkan (clamp) ke dalam batas gambar agar hasil geser
-  /// ekstrem di layar tidak pernah keluar dari piksel sumber.
-  ///
-  /// Melempar [ArgumentError] bila format gambar tidak dikenali.
+  /// Potong tepat [region] dari gambar lalu keluarkan JPEG persegi 512×512.
   static Uint8List cropRect(List<int> rawBytes, CropRegion region) {
     final img.Image? decoded =
         img.decodeImage(Uint8List.fromList(rawBytes));
@@ -91,7 +152,6 @@ class ProfileImageService {
     }
     final int x = region.x.clamp(0, decoded.width - 1);
     final int y = region.y.clamp(0, decoded.height - 1);
-    // Sisi terbesar yang utuh dari titik (x, y): min sisa kanan/bawah.
     final int maxSide =
         (decoded.width - x) < (decoded.height - y)
             ? (decoded.width - x)
@@ -115,23 +175,20 @@ class ProfileImageService {
   }
 
   /// Jalan pintas [cropRect] berisi region [baseline]: crop pusat.
-  ///
-  /// Tetap dipakai sebagai fallback bila layar crop tidak bisa membuka
-  /// gambarnya, dan oleh test sebagai pembanding.
-  ///
-  /// Melempar [ArgumentError] bila format gambar tidak dikenali.
   static Uint8List cropSquare(List<int> rawBytes) {
     final ImageSize dims = imageSize(rawBytes);
     return cropRect(rawBytes, baseline(dims));
   }
 
-  /// Path file keluaran `<nama>_crop.jpg` di folder yang sama dengan file
-  /// asli picker, sehingga file galeri tidak tertimpa dan avatar selalu
-  /// memakai versi persegi.
+  /// Path file keluaran `<nama>_crop.jpg` di folder yang sama dengan file asli.
   static String croppedFilePath(String originalPath) {
+    final int sep = max(
+      originalPath.lastIndexOf('/'),
+      originalPath.lastIndexOf('\\'),
+    );
     final int dot = originalPath.lastIndexOf('.');
     final String stem =
-        dot > 0 ? originalPath.substring(0, dot) : originalPath;
+        dot > sep + 1 ? originalPath.substring(0, dot) : originalPath;
     return '${stem}_crop.jpg';
   }
 }

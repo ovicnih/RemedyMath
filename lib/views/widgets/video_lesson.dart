@@ -4,21 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import 'common.dart';
 
 /// Pemutar video pembelajaran per node + deteksi selesai.
 ///
-/// Audit §5: video pindah ke HALAMAN MATERI (tidak lagi kartu terpisah di
-/// hasil diagnosis). Saat `PlayerState.ended`, widget memanggil
-/// [onCompleted] — halaman memakainya untuk `markStudied`, sehingga state
-/// tetap benar setelah navigasi, restart, atau pemuatan data lokal.
-///
-/// `videoId` kosong ditangani dengan placeholder jelas, bukan pemutar
-/// kosong; tombol "Tandai sudah dipelajari" hanya muncul sebagai
-/// *fallback* bila video memang belum ditautkan (audit §6: video atau
-/// post-test tidak tersedia ≠ otomatis tuntas).
+/// Saat `PlayerState.ended` atau posisi mendekati akhir video, widget
+/// memanggil [onCompleted]. Jika `videoId` kosong, placeholder jelas dan
+/// aman ditampilkan sebagai fallback.
 class VideoLessonPlayer extends StatefulWidget {
   const VideoLessonPlayer({
     super.key,
@@ -45,57 +40,87 @@ class _VideoLessonPlayerState extends State<VideoLessonPlayer> {
   YoutubePlayerController? _videoController;
   Timer? _stateCheckTimer;
 
-  /// Menandai perhitungan selesai lebih dulu, agar Timer.periodic tetap
-  /// berjalan beberapa detik masa transisi tidak memicu callback dua kali.
+  /// Menandai perhitungan selesai lebih dulu agar polling timer tidak memicu
+  /// callback dua kali selama masa transisi.
   bool _completedNotified = false;
 
-  /// Putus selesai maksimal sebelum ujung video (8P.2): seek langsung ke
-  /// akhir tetap dihitung sudah menonton. YouTube iframe tidak selalu
-  /// memancarkan event `ended` saat pengguna lompat ke titik akhir —
-  /// posisi bisa berhenti di frame terakhir dengan state playing/paused.
   static const Duration _endTolerance = Duration(seconds: 2);
 
   @override
   void initState() {
     super.initState();
+    _initControllerIfNeeded();
+  }
+
+  void _initControllerIfNeeded() {
     final String? videoId = widget.videoId;
     if (videoId != null && videoId.isNotEmpty && !widget.completed) {
       // Sudah selesai sebelumnya: pemutar dibuat ulang melalui tombol
       // "Ulangi video" agar test widget tidak memerlukan webview.
-      _videoController = YoutubePlayerController(
-        params: const YoutubePlayerParams(
-          showControls: true,
-          showFullscreenButton: true,
-        ),
-      )..loadVideoById(videoId: videoId);
-      _startStateChecking();
+      try {
+        _videoController = YoutubePlayerController(
+          params: const YoutubePlayerParams(
+            showControls: true,
+            showFullscreenButton: true,
+          ),
+        )..loadVideoById(videoId: videoId);
+        _startStateChecking();
+      } catch (_) {
+        _videoController = null;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoLessonPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.videoId != widget.videoId ||
+        oldWidget.nodeId != widget.nodeId) {
+      _stateCheckTimer?.cancel();
+      _stateCheckTimer = null;
+      final YoutubePlayerController? previous = _videoController;
+      _videoController = null;
+      previous?.close();
+      _completedNotified = false;
+      _initControllerIfNeeded();
     }
   }
 
   void _startStateChecking() {
+    _stateCheckTimer?.cancel();
     _stateCheckTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _evaluateCompletion();
     });
   }
 
-  /// Putar ulang video setelah selesai (8R.4): buat pemutar baru dan atur
-  // ulang penanda selesai sehingga `onCompleted` dapat dipanggil lagi saat
-  // video selesai ditonton kembali.
+  /// Putar ulang video setelah selesai (8R.4): hentikan timer dan tutup
+  /// controller lama sebelum membuat pemutar baru agar bebas kebocoran.
   void _ulangiVideo() {
+    final String? videoId = widget.videoId;
+    if (videoId == null || videoId.isEmpty) return;
+
+    _stateCheckTimer?.cancel();
+    _stateCheckTimer = null;
+    final YoutubePlayerController? previous = _videoController;
+    _videoController = null;
+    previous?.close();
+
     setState(() {
       _completedNotified = false;
-      _videoController = YoutubePlayerController(
-        params: const YoutubePlayerParams(
-          showControls: true,
-          showFullscreenButton: true,
-        ),
-      )..loadVideoById(videoId: widget.videoId!);
-      _startStateChecking();
+      try {
+        _videoController = YoutubePlayerController(
+          params: const YoutubePlayerParams(
+            showControls: true,
+            showFullscreenButton: true,
+          ),
+        )..loadVideoById(videoId: videoId);
+        _startStateChecking();
+      } catch (_) {
+        _videoController = null;
+      }
     });
   }
 
-  /// Selesai jika: state pemutar `ended` (titik putar natural), ATAU posisi
-  /// pemutar sudah mencapai dua detik terakhir video (seek ke ujung).
   Future<void> _evaluateCompletion() async {
     if (_completedNotified) return;
     final YoutubePlayerController? ctrl = _videoController;
@@ -108,15 +133,12 @@ class _VideoLessonPlayerState extends State<VideoLessonPlayer> {
     _stateCheckTimer?.cancel();
     if (mounted) {
       setState(() {});
-      widget.onCompleted();
+      if (!widget.completed) {
+        widget.onCompleted();
+      }
     }
   }
 
-  /// Benar-benar dekat ujung: posisi sekarang >= durasi - [_endTolerance].
-  ///
-  /// Durasi dibaca dari metadata pemutar; bila belum terisi (metadata belum
-  /// termuat), ambil langsung via bridge `duration`. Durasi nol berarti
-  /// video belum siap — bukan tanda selesai, jadi jangan trigger di awal.
   Future<bool> _nearEnd(YoutubePlayerController ctrl) async {
     Duration duration = ctrl.value.metaData.duration;
     if (duration <= Duration.zero) {
@@ -130,7 +152,6 @@ class _VideoLessonPlayerState extends State<VideoLessonPlayer> {
         duration - _endTolerance;
   }
 
-  /// Baca `duration` via bridge; null bila bridge bermasalah.
   Future<double?> _safeDurationSeconds(YoutubePlayerController ctrl) async {
     try {
       return await ctrl.duration;
@@ -139,7 +160,6 @@ class _VideoLessonPlayerState extends State<VideoLessonPlayer> {
     }
   }
 
-  /// Baca `currentTime` via bridge; null bila bridge bermasalah.
   Future<double?> _safePositionSeconds(YoutubePlayerController ctrl) async {
     try {
       return await ctrl.currentTime;
@@ -158,40 +178,173 @@ class _VideoLessonPlayerState extends State<VideoLessonPlayer> {
   @override
   Widget build(BuildContext context) {
     final String? videoId = widget.videoId;
+    final Duration unlockDuration =
+        AppMotion.of(context, AppMotion.unlockReveal);
+    final bool reduced = AppMotion.isReduced(context);
+
+    final Widget? statusBanner;
+    if (widget.completed) {
+      statusBanner = Container(
+        key: const ValueKey<String>('video_status_done'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSizes.spaceMd,
+          vertical: AppSizes.spaceSm,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceWarm,
+          borderRadius: AppSizes.radius(AppSizes.radiusChip),
+          border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
+        ),
+        child: const Text(
+          '✓ Video selesai ditonton. Post-test sudah bisa dibuka.',
+          style: AppTextStyles.labelMd,
+        ),
+      );
+    } else if (_videoController != null) {
+      statusBanner = Container(
+        key: const ValueKey<String>('video_status_gate'),
+        padding: const EdgeInsets.all(AppSizes.spaceSm),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: AppSizes.radius(AppSizes.radiusChip),
+          border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.accentYellow,
+                borderRadius: AppSizes.radius(6),
+                border: Border.all(
+                  color: AppColors.ink,
+                  width: AppSizes.borderHairline,
+                ),
+              ),
+              child: const Icon(
+                Icons.lock_clock_outlined,
+                size: 16,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(width: AppSizes.spaceSm),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: 'Tonton video sampai selesai untuk membuka tombol ',
+                  children: <InlineSpan>[
+                    TextSpan(
+                      text: '"Mulai post-test"',
+                      style: AppTextStyles.labelSm.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const TextSpan(text: '.'),
+                  ],
+                ),
+                style: AppTextStyles.labelSm,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      statusBanner = null;
+    }
+
     return NeoLessonShell(
       eyebrow: 'Video pembelajaran',
-      completedBadge: widget.completed ? const _CompletedBadge() : null,
+      completedBadge: AnimatedSwitcher(
+        duration: unlockDuration,
+        switchInCurve: AppMotion.springSnap,
+        switchOutCurve: AppMotion.easeOut,
+        transitionBuilder: (Widget child, Animation<double> anim) {
+          if (reduced) return child;
+          return FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.85, end: 1.0).animate(anim),
+              child: child,
+            ),
+          );
+        },
+        child: widget.completed
+            ? const Padding(
+                key: ValueKey<bool>(true),
+                padding: EdgeInsets.only(left: AppSizes.spaceSm),
+                child: Pill(
+                  label: 'Selesai',
+                  icon: Icons.check_circle_outline,
+                  background: AppColors.accentGreen,
+                  bordered: true,
+                ),
+              )
+            : const SizedBox.shrink(key: ValueKey<bool>(false)),
+      ),
       child: videoId == null || videoId.isEmpty
           ? const _NoVideoPlaceholder()
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (_videoController != null)
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
+                if (_videoController != null) ...<Widget>[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceWarm,
+                      borderRadius: AppSizes.radius(AppSizes.radiusChip),
+                      border: Border.all(
+                        color: AppColors.ink,
+                        width: AppSizes.borderThick,
+                      ),
+                      boxShadow: AppSizes.shadowSmall,
+                    ),
                     child: ClipRRect(
-                      borderRadius: AppSizes.radius(AppSizes.radiusCard),
-                      child: YoutubePlayer(controller: _videoController!),
+                      borderRadius: AppSizes.radius(
+                        AppSizes.radiusChip - AppSizes.borderThick,
+                      ),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            const _PlayerLoadingBackdrop(),
+                            YoutubePlayer(controller: _videoController!),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                const SizedBox(height: AppSizes.spaceMd),
-                Text(widget.lessonTitle, style: AppTextStyles.titleSm),
+                  const SizedBox(height: AppSizes.spaceMd),
+                ],
+                Text(widget.lessonTitle, style: AppTextStyles.titleMd),
                 const SizedBox(height: AppSizes.spaceXs),
-                Text(widget.summary, style: AppTextStyles.bodyMd),
+                Text(
+                  widget.summary,
+                  style: AppTextStyles.bodyMd.copyWith(
+                    color: AppColors.inkMuted,
+                  ),
+                ),
                 if (widget.completed && _videoController == null) ...<Widget>[
                   const SizedBox(height: AppSizes.spaceMd),
                   NeoButton(
-                    icon: Icons.replay,
+                    expand: true,
+                    compact: true,
+                    color: AppColors.surfaceWarm,
+                    shadowOffset: AppSizes.shadowSmallOffset,
+                    icon: Icons.replay_rounded,
                     label: 'Ulangi video',
                     onPressed: _ulangiVideo,
                   ),
                 ],
-                if (widget.completed) ...<Widget>[
+                if (statusBanner != null) ...<Widget>[
                   const SizedBox(height: AppSizes.spaceMd),
-                  const Text(
-                    '✓ Video selesai ditonton. Post-test sudah bisa dibuka.',
-                    style: AppTextStyles.labelMd,
-                    textAlign: TextAlign.center,
+                  AnimatedSwitcher(
+                    duration: unlockDuration,
+                    switchInCurve: AppMotion.easeOut,
+                    switchOutCurve: AppMotion.easeOut,
+                    child: statusBanner,
                   ),
                 ],
               ],
@@ -200,7 +353,7 @@ class _VideoLessonPlayerState extends State<VideoLessonPlayer> {
   }
 }
 
-/// Kartu kuning section lengkung sama seperti kartu materi lain.
+/// Kartu materi Neo-Brutalism putih bersih dengan stempel ikon kuning pop-art.
 class NeoLessonShell extends StatelessWidget {
   const NeoLessonShell({
     super.key,
@@ -216,16 +369,37 @@ class NeoLessonShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NeoCard(
-      color: AppColors.accentYellow,
-      padding: const EdgeInsets.all(AppSizes.spaceXl),
+      color: AppColors.surface,
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          SectionTitle(
-            eyebrow,
-            icon: Icons.play_circle_outline,
-            style: AppTextStyles.titleMd,
-            trailing: completedBadge,
+          Row(
+            children: <Widget>[
+              ExcludeSemantics(
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.accentYellow,
+                    borderRadius: AppSizes.radius(AppSizes.radiusChip),
+                    border: Border.all(
+                      color: AppColors.ink,
+                      width: AppSizes.borderThin,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 18,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSizes.spaceSm),
+              Expanded(child: Text(eyebrow, style: AppTextStyles.titleMd)),
+              if (completedBadge != null) completedBadge!,
+            ],
           ),
           const SizedBox(height: AppSizes.spaceMd),
           child,
@@ -235,29 +409,26 @@ class NeoLessonShell extends StatelessWidget {
   }
 }
 
-class _CompletedBadge extends StatelessWidget {
-  const _CompletedBadge();
+class _PlayerLoadingBackdrop extends StatelessWidget {
+  const _PlayerLoadingBackdrop();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSizes.spaceSm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.accentGreen,
-        borderRadius: AppSizes.radius(AppSizes.radiusChip),
-        border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
-      ),
-      child: Row(
+      color: AppColors.surfaceWarm,
+      alignment: Alignment.center,
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(Icons.check_circle_outline, size: 12, color: AppColors.ink),
-          const SizedBox(width: AppSizes.spaceXs),
+          const Icon(
+            Icons.ondemand_video_rounded,
+            size: 36,
+            color: AppColors.inkMuted,
+          ),
+          const SizedBox(height: AppSizes.spaceXs),
           Text(
-            'Selesai',
-            style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w900),
+            'Memuat video...',
+            style: AppTextStyles.labelSm.copyWith(color: AppColors.inkMuted),
           ),
         ],
       ),
@@ -271,29 +442,30 @@ class _NoVideoPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 140,
+      constraints: const BoxConstraints(minHeight: 132),
+      padding: const EdgeInsets.all(AppSizes.spaceLg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppSizes.radius(AppSizes.radiusCard),
-        border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
+        color: AppColors.surfaceWarm,
+        borderRadius: AppSizes.radius(AppSizes.radiusChip),
+        border: Border.all(color: AppColors.ink, width: AppSizes.borderThin),
       ),
-      child: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(AppSizes.spaceLg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(Icons.video_library_outlined, size: 40, color: AppColors.ink),
-              SizedBox(height: AppSizes.spaceXs),
-              Text(
-                'Video belum ditautkan untuk konsep ini. Gunakan tombol '
-                '"Tandai sudah dipelajari" di bawah.',
-                style: AppTextStyles.bodyMd,
-                textAlign: TextAlign.center,
-              ),
-            ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const Icon(
+            Icons.video_library_outlined,
+            size: 36,
+            color: AppColors.ink,
           ),
-        ),
+          const SizedBox(height: AppSizes.spaceSm),
+          Text(
+            'Video belum ditautkan untuk konsep ini. Gunakan tombol '
+            '"Tandai sudah dipelajari" di bawah.',
+            style: AppTextStyles.bodyMd.copyWith(color: AppColors.inkMuted),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }
