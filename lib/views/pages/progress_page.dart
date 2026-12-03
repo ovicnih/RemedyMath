@@ -103,46 +103,31 @@ class _ProgressPageState extends State<ProgressPage> {
                   AppSizes.space2xl,
                 ),
                 children: <Widget>[
-                  const NeoReveal(index: 0, child: _ProgressMasthead()),
+                  const _ProgressMasthead(),
                   const SizedBox(height: AppSizes.spaceMd),
-                  NeoReveal(
-                    index: 1,
-                    child: _ProgressKpiBento(controller: c, result: r),
-                  ),
+                  _ProgressKpiBento(controller: c, result: r),
                   const SizedBox(height: AppSizes.spaceLg),
-                  NeoReveal(
-                    index: 2,
-                    child: _ThetaChartCard(
-                      controller: c,
-                      result: r,
-                      history: hist,
-                    ),
+                  _ThetaChartCard(
+                    controller: c,
+                    result: r,
+                    history: hist,
                   ),
                   const SizedBox(height: AppSizes.spaceLg),
                   if (r != null) ...<Widget>[
-                    NeoReveal(
-                      index: 3,
-                      child: _SubConceptMasteryCard(controller: c),
-                    ),
+                    _SubConceptMasteryCard(controller: c),
                     const SizedBox(height: AppSizes.spaceLg),
                   ],
-                  NeoReveal(
-                    index: r == null ? 3 : 4,
-                    child: const SectionTitle(
-                      'Riwayat Sesi Remedial',
-                      icon: Icons.history_rounded,
-                    ),
+                  const SectionTitle(
+                    'Riwayat Sesi Remedial',
+                    icon: Icons.history_rounded,
                   ),
                   const SizedBox(height: AppSizes.spaceMd),
                   if (c.sessions.isEmpty)
-                    NeoReveal(
-                      index: r == null ? 4 : 5,
-                      child: const EmptyState(
-                        icon: Icons.history_edu,
-                        title: 'Belum ada sesi',
-                        message:
-                            'Riwayat post-test remedial akan muncul di sini.',
-                      ),
+                    const EmptyState(
+                      icon: Icons.history_edu,
+                      title: 'Belum ada sesi',
+                      message:
+                          'Riwayat post-test remedial akan muncul di sini.',
                     )
                   else
                     for (int i = 0; i < c.sessions.length; i++)

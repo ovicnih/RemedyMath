@@ -1,9 +1,42 @@
-# Miscellaneous
+# ===========================================================================
+# Secrets, Credentials & Signing (NEVER commit)
+# ===========================================================================
+.env
+.env.*
+!.env.example
+secrets/
+**/key.properties
+**/local.properties
+**/*.jks
+**/*.keystore
+**/*.pem
+**/*.p12
+**/*.p8
+**/*.key
+**/*.cer
+**/*.crt
+**/google-services.json
+**/GoogleService-Info.plist
+*service-account*.json
+*credentials*.json
+
+# ===========================================================================
+# OS & Miscellaneous Junk
+# ===========================================================================
 *.class
 *.log
 *.pyc
+*.pyo
 *.swp
+*.swo
+*.tmp
+*.bak
+*.orig
 .DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
 .atom/
 .build/
 .buildlog/
@@ -12,18 +45,18 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# ===========================================================================
+# IDE & Editor Local Configs
+# ===========================================================================
 *.iml
 *.ipr
 *.iws
 .idea/
+.vscode/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
+# ===========================================================================
+# Flutter / Dart / Pub & Mobile Build Artifacts
+# ===========================================================================
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
@@ -32,46 +65,44 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
-
-# Symbolication related
+/coverage/
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
-
-# Android Studio will place build artifacts here
+*.apk
+*.aab
+*.ipa
+*.hprof
+**/.gradle/
 /android/app/debug
 /android/app/profile
 /android/app/release
 
-# ---------------------------------------------------------------------------
-# Project-private working material (NOT published to the remote repository)
-# ---------------------------------------------------------------------------
-
-# Internal agent instructions / workflow rules
+# ===========================================================================
+# AI Agents, Browser Automation & Auxiliary Tooling Caches
+# ===========================================================================
+/.playwright-mcp/
+/playwright-report/
+/test-results/
 /AGENTS.md
 /.agents/
+/.claude/
+/.cursor/
+/.gemini/
 /skills-lock.json
+node_modules/
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
 
-# Internal project documentation, planning, and testing notes
+# ===========================================================================
+# Project-Private Working Material (NOT published to remote repository)
+# ===========================================================================
 /docs/
 /Save/
-
-# Local backup of the default Flutter template
 /_backup_default/
-
-# Raw Figma design exports used only as a visual reference
 /1-Bahan/
-
-# IDE-local launch configuration
-/.vscode/
-
-# Temporary diagnostic harness, pending replacement by test/layout_test.dart
 /test/_diag_test.dart
-
-# Temporary local diagnostic scripts (disk-space investigation)
 /check_disk.ps1
 /check_ovic.ps1
 /check_users.ps1
-docs/project/HISTORY.md
-docs/project/TASK.md

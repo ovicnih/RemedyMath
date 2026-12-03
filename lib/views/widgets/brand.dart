@@ -13,29 +13,24 @@ import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import 'app_header.dart';
+import 'app_logo_painter.dart';
 
-/// Logo aplikasi: kotak 40×40 dengan glif sigma.
+/// Logo aplikasi RemedyMath: kotak membulat lime `#E2F16D` dengan huruf `R`
+/// + tanda `+` dan satu outline hitam tegas tanpa bayangan.
 ///
-/// Bentuk sesuai desain `UI-REFERENCE.md` §4.1 item 1: bg `#E2F16D`,
-/// radius 10, border 3 px, bayangan `Offset(3, 3)`.
-///
-/// [bordered] dan [shadowed] bisa dimatikan untuk logo besar yang berdiri
-/// sendiri — misalnya di halaman onboarding, yang tidak memakai border
-/// keliling.
-///
-/// Glif pakai teks sigma, bukan `Icon(Icons...)`: logo adalah brand mark,
-/// bukan ikon fungsional. Tabel ikon §5.4 memetakan peran "logo / mark"
-/// ke `Icons.functions`, tapi lambang sigma jauh lebih terbaca sebagai
-/// matematika pada ukuran 22 px.
+/// Secara default dirender langsung memakai [RemedyLogoPainter] (vektor native)
+/// agar tajam di seluruh ukuran tanpa efek pecah maupun garis ganda.
+/// Jika [logoPath] diisi path kustom (mis. di test fallback), widget memakai
+/// `Image.asset` dengan `FilterQuality.high` dan fallback glif sigma (`Σ`).
 class AppLogo extends StatelessWidget {
   const AppLogo({
     super.key,
     this.size = 40,
     this.bordered = true,
-    this.shadowed = true,
+    this.shadowed = false,
 
     /// Path asset logo (default konstanta terpusat). Diisi path kosong
-    /// dari test untuk memicu fallback glyph.
+    /// atau tidak valid dari test untuk memicu fallback glyph sigma.
     this.logoPath = AppAssets.logo,
   });
 
@@ -49,10 +44,10 @@ class AppLogo extends StatelessWidget {
   /// Sisi kotak. Default 40 sesuai desain.
   final double size;
 
-  /// Border 3 px di sekeliling. Default `true`.
+  /// Outline hitam tegas langsung menempel pada tepi kotak logo. Default `true`.
   final bool bordered;
 
-  /// Bayangan `Offset(3, 3)`. Default `true`.
+  /// Bayangan `Offset(3, 3)`. Default `false`.
   final bool shadowed;
 
   /// Path asset logo buatan pengguna (8R.5).
@@ -60,9 +55,11 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int cacheWidth =
-        (size * MediaQuery.devicePixelRatioOf(context)).round();
-    final BorderRadius radius = AppSizes.radius(AppSizes.radiusChip);
+    final BorderRadius radius = BorderRadius.circular(size * 0.22);
+    final double outlineWidth =
+        (size * 0.06).clamp(AppSizes.borderThick, 5.5).toDouble();
+    final bool useVectorLogo = logoPath == AppAssets.logo;
+
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -71,40 +68,49 @@ class AppLogo extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        // 8S.1: logo baru (lime #E2F16D + charcoal #1A1A1A) sudah punya bingkai
-        // rounded-square sendiri; shadow tetap diterapkan untuk hero mark.
-        // Bila aset gagal dimuat, jatuh kembali ke kotak kuning berglif 'Σ'.
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Image.asset(
-            logoPath,
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
-            cacheWidth: cacheWidth,
-            errorBuilder: (_, __, ___) => Container(
-              width: size,
-              height: size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.accentYellow,
+        child: useVectorLogo
+            ? CustomPaint(
+                size: Size.square(size),
+                painter: RemedyLogoPainter(
+                  bordered: bordered,
+                  strokeWidth: outlineWidth,
+                ),
+              )
+            : ClipRRect(
                 borderRadius: radius,
-                border: bordered
-                    ? Border.all(
-                        color: AppColors.ink,
-                        width: AppSizes.borderThick,
-                      )
-                    : null,
-              ),
-              child: Text(
-                'Σ',
-                style: AppTextStyles.mathDisplay.copyWith(
-                  fontSize: size * 0.55,
+                child: Image.asset(
+                  logoPath,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.high,
+                  isAntiAlias: true,
+                  cacheWidth:
+                      (size * MediaQuery.devicePixelRatioOf(context) * 2)
+                          .round(),
+                  errorBuilder: (_, __, ___) => Container(
+                    width: size,
+                    height: size,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.accentYellow,
+                      borderRadius: radius,
+                      border: bordered
+                          ? Border.all(
+                              color: AppColors.ink,
+                              width: outlineWidth,
+                            )
+                          : null,
+                    ),
+                    child: Text(
+                      'Σ',
+                      style: AppTextStyles.mathDisplay.copyWith(
+                        fontSize: size * 0.55,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -188,6 +194,19 @@ class ProfileAvatar extends StatelessWidget {
       child = _initialsWidget(resolved);
     }
 
+    final Duration swapDuration = AppMotion.of(context, AppMotion.stateSwap);
+    final Widget animatedContent = swapDuration == Duration.zero
+        ? child
+        : AnimatedSwitcher(
+            duration: swapDuration,
+            switchInCurve: AppMotion.easeOut,
+            switchOutCurve: AppMotion.easeOut,
+            child: KeyedSubtree(
+              key: ValueKey<String?>(resolvedPhoto),
+              child: child,
+            ),
+          );
+
     final Widget rawAvatarBox = Container(
       width: size,
       height: size,
@@ -197,7 +216,7 @@ class ProfileAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: AppColors.ink, width: AppSizes.borderThick),
       ),
-      child: child,
+      child: animatedContent,
     );
 
     final Widget avatarBox = heroTag == null
@@ -206,6 +225,20 @@ class ProfileAvatar extends StatelessWidget {
             enabled: !AppMotion.isReduced(context),
             child: Hero(
               tag: heroTag!,
+              createRectTween: (Rect? begin, Rect? end) =>
+                  MaterialRectCenterArcTween(begin: begin, end: end),
+              flightShuttleBuilder: (
+                BuildContext flightContext,
+                Animation<double> animation,
+                HeroFlightDirection flightDirection,
+                BuildContext fromHeroContext,
+                BuildContext toHeroContext,
+              ) =>
+                  _buildFlightShuttle(
+                hasPhoto: hasPhoto,
+                resolvedInitials: resolved,
+                photoPath: resolvedPhoto,
+              ),
               child: Material(
                 type: MaterialType.transparency,
                 child: rawAvatarBox,
@@ -260,6 +293,82 @@ class ProfileAvatar extends StatelessWidget {
       return _initialsWidget(fallback);
     }
   }
+
+  Widget _buildFlightShuttle({
+    required bool hasPhoto,
+    required String resolvedInitials,
+    required String? photoPath,
+  }) {
+    Widget inner;
+    if (hasPhoto && photoPath != null && photoPath.isNotEmpty) {
+      if (kIsWeb) {
+        inner = _buildShuttleWebImage(resolvedInitials, photoPath);
+      } else {
+        inner = ClipOval(
+          child: Image.file(
+            File(photoPath),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) =>
+                _buildShuttleWebImage(resolvedInitials, photoPath),
+          ),
+        );
+      }
+    } else {
+      inner = _shuttleInitials(resolvedInitials);
+    }
+
+    return Material(
+      type: MaterialType.transparency,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: hasPhoto ? Colors.transparent : AppColors.accentPink,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: AppColors.ink,
+            width: AppSizes.borderThick,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSizes.borderThick),
+          child: inner,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShuttleWebImage(String fallback, String path) {
+    try {
+      final String clean = path.contains(',') ? path.split(',').last : path;
+      final bytes = base64Decode(clean);
+      return ClipOval(
+        child: Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _shuttleInitials(fallback),
+        ),
+      );
+    } catch (_) {
+      return _shuttleInitials(fallback);
+    }
+  }
+
+  Widget _shuttleInitials(String text) => Center(
+        child: FractionallySizedBox(
+          widthFactor: 0.62,
+          heightFactor: 0.62,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: Text(
+              text,
+              maxLines: 1,
+              style: AppTextStyles.titleLg.copyWith(
+                fontWeight: FontWeight.w900,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        ),
+      );
 
   Widget _initialsWidget(String text) => Text(
         text,

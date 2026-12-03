@@ -17,6 +17,9 @@ class AppSizes {
   /// Sudut dock navigasi melayang.
   static const double radiusDock = 22;
 
+  /// Sudut atas sheet transisi & Auth Gate Neo-Brutalist.
+  static const double radiusSheet = 28;
+
   /// Sudut kapsul penuh untuk pill dan progress bar.
   static const double radiusPill = 999;
 
@@ -24,6 +27,9 @@ class AppSizes {
   static const double radiusSquare = 0;
 
   // --- Border -------------------------------------------------------------
+
+  /// Border luar sheet Neo-Brutalist (top/left/right saat transisi).
+  static const double borderSheet = 3;
 
   /// Border utama kartu, tombol, dock, avatar.
   static const double borderThick = 2.5;

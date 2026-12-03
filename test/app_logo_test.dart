@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:remedy_math/core/app_assets.dart';
+import 'package:remedy_math/core/app_sizes.dart';
+import 'package:remedy_math/views/widgets/app_logo_painter.dart';
 import 'package:remedy_math/views/widgets/brand.dart';
 
 void main() {
-  testWidgets('8S.1 AppLogo memuat logo asset baru dengan cacheWidth',
+  testWidgets(
+      '8S.1 / T19 AppLogo merender vektor tajam satu outline ink tanpa shadow maupun garis ganda',
       (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
@@ -14,15 +16,35 @@ void main() {
     );
     await tester.pump();
 
-    // Widget Image dengan AssetImage (dibungkus ResizeImage untuk cacheWidth).
-    final Image image = tester.widget<Image>(find.byType(Image));
-    final ImageProvider provider = image.image;
-    final AssetImage asset = provider is ResizeImage
-        ? provider.imageProvider as AssetImage
-        : provider as AssetImage;
-    expect(asset.assetName, AppAssets.logo);
-    expect(provider, isA<ResizeImage>());
-    // Glif sigma fallback tidak ditampilkan ketika asset OK.
+    const AppLogo defaultLogo = AppLogo(size: 80);
+    expect(defaultLogo.shadowed, isFalse);
+
+    final Iterable<DecoratedBox> boxes = tester.widgetList<DecoratedBox>(
+      find.descendant(
+        of: find.byType(AppLogo),
+        matching: find.byType(DecoratedBox),
+      ),
+    );
+    for (final DecoratedBox box in boxes) {
+      final BoxDecoration deco = box.decoration as BoxDecoration;
+      expect(deco.boxShadow, isNull);
+      // Tidak ada border luar terpisah yang menciptakan garis ganda.
+      expect(deco.border, isNull);
+    }
+
+    final CustomPaint vectorPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(AppLogo),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    expect(vectorPaint.painter, isA<RemedyLogoPainter>());
+    final RemedyLogoPainter painter =
+        vectorPaint.painter! as RemedyLogoPainter;
+    expect(painter.bordered, isTrue);
+    expect(painter.strokeWidth, greaterThanOrEqualTo(AppSizes.borderThick));
+
+    // Glif sigma fallback tidak ditampilkan ketika logo vektor aktif.
     expect(find.text('Σ'), findsNothing);
   });
 

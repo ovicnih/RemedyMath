@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -136,7 +137,7 @@ class NeoTopBar extends StatelessWidget {
                     const ExcludeSemantics(
                       child: Padding(
                         padding: EdgeInsets.only(left: 2),
-                        child: AppLogo(size: 36, shadowed: true),
+                        child: AppLogo(size: 36),
                       ),
                     ),
                   const SizedBox(width: AppSizes.spaceSm),
@@ -171,7 +172,7 @@ class NeoTopBar extends StatelessWidget {
                   ProfileAvatar(
                     size: 36,
                     photoPath: photoPath,
-                    heroTag: (!disableProfileTap && !profileLocked)
+                    heroTag: (!disableProfileTap && !profileLocked && !showBack)
                         ? ProfileAvatar.heroTagProfile
                         : null,
                     semanticLabel: disableProfileTap
@@ -206,51 +207,142 @@ class NeoTopBar extends StatelessWidget {
   }
 }
 
-class _BackStampButton extends StatelessWidget {
+class _BackStampButton extends StatefulWidget {
   const _BackStampButton({required this.onTap});
 
   final VoidCallback onTap;
 
   @override
+  State<_BackStampButton> createState() => _BackStampButtonState();
+}
+
+class _BackStampButtonState extends State<_BackStampButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pressCtrl;
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressCtrl = AnimationController(
+      vsync: this,
+      value: 0.0,
+      lowerBound: -0.2,
+      upperBound: 1.2,
+    )..addStatusListener(_onPressStatus);
+  }
+
+  void _onPressStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed &&
+        !_pressed &&
+        _pressCtrl.value != 0.0) {
+      _pressCtrl.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pressCtrl
+      ..removeStatusListener(_onPressStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    _pressed = value;
+    if (AppMotion.isReduced(context)) {
+      _pressCtrl.value = value ? 1.0 : 0.0;
+      return;
+    }
+    if (value) {
+      _pressCtrl.animateTo(
+        1.0,
+        duration: AppMotion.pressDown,
+        curve: AppMotion.easeOut,
+      );
+    } else {
+      _pressCtrl.animateWith(
+        SpringSimulation(
+          AppMotion.spatialTactile,
+          _pressCtrl.value,
+          0.0,
+          _pressCtrl.velocity,
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final BorderRadius hitRadius = AppSizes.radius(AppSizes.radiusChip + 4);
     final BorderRadius radius = AppSizes.radius(AppSizes.radiusChip);
+    const Offset restOffset = AppSizes.shadowSmallOffset;
+
+    final Widget stampBox = AnimatedBuilder(
+      animation: _pressCtrl,
+      child: const Center(
+        child: Icon(
+          Icons.arrow_back_rounded,
+          size: 20,
+          color: AppColors.ink,
+        ),
+      ),
+      builder: (_, Widget? child) {
+        final double t = _pressCtrl.value.clamp(-0.14, 1.0);
+        final double shadowFactor = (1.0 - t).clamp(0.0, 1.14);
+        final List<BoxShadow>? shadow = t >= 0.95
+            ? null
+            : AppSizes.shadow(
+                offset: Offset(
+                  restOffset.dx * shadowFactor,
+                  restOffset.dy * shadowFactor,
+                ),
+              );
+        return Transform.translate(
+          offset: Offset(restOffset.dx * t, restOffset.dy * t),
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.accentYellow,
+                borderRadius: radius,
+                border: Border.all(
+                  color: AppColors.ink,
+                  width: AppSizes.borderThin,
+                ),
+                boxShadow: shadow,
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+
     return Semantics(
       button: true,
       excludeSemantics: true,
       label: 'Kembali',
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.accentYellow,
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: AppColors.ink,
-                    width: AppSizes.borderThin,
-                  ),
-                  boxShadow: AppSizes.shadowSmall,
-                ),
-                child: const Icon(
-                  Icons.arrow_back_rounded,
-                  size: 20,
-                  color: AppColors.ink,
-                ),
+      child: RepaintBoundary(
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: hitRadius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            borderRadius: hitRadius,
+            onHighlightChanged: _setPressed,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onTap();
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: stampBox,
               ),
             ),
           ),

@@ -61,67 +61,49 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   AppSizes.space2xl,
                 ),
                 children: <Widget>[
-                  NeoReveal(
-                    index: 0,
-                    child: _DiagnosticHeroHeader(
-                      title: c.content.diagnosticTitle,
-                      chapter: c.content.chapter,
-                    ),
+                  _DiagnosticHeroHeader(
+                    title: c.content.diagnosticTitle,
+                    chapter: c.content.chapter,
                   ),
                   const SizedBox(height: AppSizes.spaceMd),
-                  NeoReveal(
-                    index: 1,
-                    child: _DiagnosticBentoStats(
-                      questionCount: c.content.diagnosticQuestions.length,
-                      durationMinutes: c.content.durationMinutes,
-                      nodeCount: c.graph.nodes.length,
-                    ),
+                  _DiagnosticBentoStats(
+                    questionCount: c.content.diagnosticQuestions.length,
+                    durationMinutes: c.content.durationMinutes,
+                    nodeCount: c.graph.nodes.length,
                   ),
                   const SizedBox(height: AppSizes.spaceMd),
                   if (r == null)
-                    NeoReveal(
-                      index: 2,
-                      child: NeoButton(
-                        expand: true,
-                        color: AppColors.accentYellow,
-                        icon: Icons.play_arrow_rounded,
-                        label: 'Mulai Tes Diagnostik',
-                        onPressed: () => Flows.startDiagnostic(context),
-                      ),
+                    NeoButton(
+                      expand: true,
+                      color: AppColors.accentYellow,
+                      icon: Icons.play_arrow_rounded,
+                      label: 'Mulai Tes Diagnostik',
+                      onPressed: () => Flows.startDiagnostic(context),
                     )
                   else ...<Widget>[
-                    NeoReveal(
-                      index: 2,
-                      child: _LatestDiagnosticCard(
-                        result: r,
-                        rootCauseTitle:
-                            c.rootCause?.title ?? 'Tidak ada akar masalah',
-                        onTap: () => Navigator.of(context).push(
-                          NeoPageRoute<void>(
-                            builder: (_) => const DiagnosisResultPage(),
-                          ),
+                    _LatestDiagnosticCard(
+                      result: r,
+                      rootCauseTitle:
+                          c.rootCause?.title ?? 'Tidak ada akar masalah',
+                      onTap: () => Navigator.of(context).push(
+                        NeoPageRoute<void>(
+                          builder: (_) => const DiagnosisResultPage(),
                         ),
                       ),
                     ),
                     const SizedBox(height: AppSizes.spaceMd),
-                    NeoReveal(
-                      index: 3,
-                      child: NeoButton(
-                        expand: true,
-                        compact: true,
-                        color: AppColors.surface,
-                        shadowOffset: AppSizes.shadowSmallOffset,
-                        icon: Icons.refresh_rounded,
-                        label: 'Ulangi Tes Diagnostik',
-                        onPressed: () => Flows.startDiagnostic(context),
-                      ),
+                    NeoButton(
+                      expand: true,
+                      compact: true,
+                      color: AppColors.surface,
+                      shadowOffset: AppSizes.shadowSmallOffset,
+                      icon: Icons.refresh_rounded,
+                      label: 'Ulangi Tes Diagnostik',
+                      onPressed: () => Flows.startDiagnostic(context),
                     ),
                   ],
                   const SizedBox(height: AppSizes.spaceLg),
-                  NeoReveal(
-                    index: r == null ? 3 : 4,
-                    child: const _DiagnosticRulesCard(rules: _rules),
-                  ),
+                  const _DiagnosticRulesCard(rules: _rules),
                 ],
               ),
             ),

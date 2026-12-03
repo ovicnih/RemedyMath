@@ -90,6 +90,8 @@ class _NavigatorTile extends StatelessWidget {
         ? AppColors.accentPink
         : (answered ? AppColors.accentBlue : AppColors.surfaceWarm);
 
+    final Duration tileDuration = AppMotion.of(context, AppMotion.optionSelect);
+
     return Semantics(
       button: true,
       selected: active,
@@ -102,7 +104,9 @@ class _NavigatorTile extends StatelessWidget {
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Container(
+          child: AnimatedContainer(
+            duration: tileDuration,
+            curve: AppMotion.easeOut,
             padding: const EdgeInsets.symmetric(
               horizontal: AppSizes.spaceSm,
               vertical: AppSizes.spaceXs,
@@ -112,7 +116,7 @@ class _NavigatorTile extends StatelessWidget {
               borderRadius: AppSizes.radius(AppSizes.radiusChip),
               border: Border.all(
                 color: AppColors.ink,
-                width: active ? AppSizes.borderThick : AppSizes.borderThin,
+                width: AppSizes.borderThick,
               ),
               boxShadow: active ? AppSizes.shadowSmall : null,
             ),
@@ -129,13 +133,18 @@ class _NavigatorTile extends StatelessWidget {
                   ),
                 ),
                 if (active || (flagged && answered))
-                  Container(
-                    margin: const EdgeInsets.only(top: 2),
-                    width: active ? 16 : 6,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: AppColors.ink,
-                      borderRadius: AppSizes.radius(AppSizes.radiusPill),
+                  AnimatedScale(
+                    scale: active ? 1.0 : 0.45,
+                    duration: tileDuration,
+                    curve: AppMotion.easeOut,
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 2),
+                      width: 16,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: AppColors.ink,
+                        borderRadius: AppSizes.radius(AppSizes.radiusPill),
+                      ),
                     ),
                   ),
               ],
@@ -188,6 +197,62 @@ class _NavLegendDot extends StatelessWidget {
           style: AppTextStyles.caption.copyWith(color: AppColors.inkMuted),
         ),
       ],
+    );
+  }
+}
+
+class _ChipActionButton extends StatelessWidget {
+  const _ChipActionButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.activeColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: AppSizes.radius(AppSizes.radiusChip),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: AnimatedContainer(
+            duration: AppMotion.of(context, AppMotion.optionSelect),
+            curve: AppMotion.easeOut,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.spaceMd,
+              vertical: AppSizes.spaceXs,
+            ),
+            decoration: BoxDecoration(
+              color: active ? activeColor : AppColors.surfaceWarm,
+              borderRadius: AppSizes.radius(AppSizes.radiusChip),
+              border: Border.all(
+                color: AppColors.ink,
+                width: AppSizes.borderThin,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, size: 17, color: AppColors.ink),
+                const SizedBox(width: AppSizes.spaceXs),
+                Text(label, style: AppTextStyles.labelSm),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

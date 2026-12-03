@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remedy_math/controllers/app_controller.dart';
+import 'package:remedy_math/core/app_motion.dart';
 import 'package:remedy_math/core/neo_page_route.dart';
 import 'package:remedy_math/models/models.dart';
 import 'package:remedy_math/views/pages/root_shell.dart';
@@ -67,11 +68,11 @@ void main() {
     expect(find.text('Detail Page'), findsOneWidget);
     expect(
       capturedDetailRoute!.transitionDuration,
-      const Duration(milliseconds: 220),
+      AppMotion.routeForward,
     );
     expect(
       capturedDetailRoute!.reverseTransitionDuration,
-      const Duration(milliseconds: 180),
+      AppMotion.routeReverse,
     );
     Navigator.of(tester.element(find.text('Detail Page'))).pop();
     await tester.pumpAndSettle();
@@ -146,8 +147,9 @@ void main() {
     for (final int tab in <int>[1, 2, 3, 2, 0]) {
       controller.setTab(tab);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pump(const Duration(milliseconds: 180));
     }
+    await tester.pumpAndSettle();
 
     final Finder allAvatarButtons = find.byWidgetPredicate(
       (Widget w) =>
@@ -173,8 +175,7 @@ void main() {
 
     // Buka dari tab selain 0 (tab 2 Remedial) -> tetap aman Hero -> pop.
     controller.setTab(2);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
     await tester.tap(find.byWidgetPredicate(
       (Widget w) =>
           w is ProfileAvatar && w.heroTag == ProfileAvatar.heroTagProfile,

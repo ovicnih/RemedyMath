@@ -66,7 +66,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         AppSizes.space2xl,
                       ),
                       children: <Widget>[
-                        NeoReveal(
+                        NeoEntryStaggerItem(
                           index: 0,
                           child: _EditorialGreeting(
                             name: c.profile?.firstName ?? 'Siswa',
@@ -76,7 +76,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         ),
                         const SizedBox(height: AppSizes.spaceLg),
                         if (r == null) ...<Widget>[
-                          NeoReveal(
+                          NeoEntryStaggerItem(
                             index: 1,
                             child: _EmptyHeroCard(
                               questionCount:
@@ -87,7 +87,7 @@ class _DashboardPageState extends State<DashboardPage> {
                             ),
                           ),
                           const SizedBox(height: AppSizes.spaceMd),
-                          NeoReveal(
+                          NeoEntryStaggerItem(
                             index: 2,
                             child: _EmptySummaryRow(
                               passedCount: c.passedCount,
@@ -98,7 +98,7 @@ class _DashboardPageState extends State<DashboardPage> {
                             ),
                           ),
                         ] else ...<Widget>[
-                          NeoReveal(
+                          NeoEntryStaggerItem(
                             index: 1,
                             child: _StaggeredBentoCluster(
                               controller: c,
@@ -108,7 +108,7 @@ class _DashboardPageState extends State<DashboardPage> {
                             ),
                           ),
                           const SizedBox(height: AppSizes.spaceMd),
-                          NeoReveal(
+                          NeoEntryStaggerItem(
                             index: 2,
                             child: NeoButton(
                               expand: true,
@@ -122,7 +122,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           ),
                         ],
                         const SizedBox(height: AppSizes.spaceXl),
-                        NeoReveal(
+                        NeoEntryStaggerItem(
                           index: 3,
                           child: _HorizontalRouteStrip(
                             controller: c,
@@ -130,8 +130,8 @@ class _DashboardPageState extends State<DashboardPage> {
                           ),
                         ),
                         const SizedBox(height: AppSizes.spaceXl),
-                        NeoReveal(
-                          index: 4,
+                        NeoEntryStaggerItem(
+                          index: 3,
                           child: _HistorySection(controller: c),
                         ),
                       ],

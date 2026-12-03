@@ -38,7 +38,6 @@ class _RemedialTabPageState extends State<RemedialTabPage> {
     final List<String> path = r?.learningPath ?? <String>[];
     final ConceptNode? nextNode = c.nextRemedialNode;
     final List<ConceptNode> orderedNodes = c.graph.ordered;
-    final int routeEndIndex = (r == null || path.isEmpty) ? 4 : 3 + path.length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -58,94 +57,73 @@ class _RemedialTabPageState extends State<RemedialTabPage> {
                   AppSizes.space2xl,
                 ),
                 children: <Widget>[
-                  NeoReveal(
-                    index: 0,
-                    child: _RemedialMasthead(chapter: c.content.chapter),
-                  ),
+                  _RemedialMasthead(chapter: c.content.chapter),
                   const SizedBox(height: AppSizes.spaceMd),
-                  NeoReveal(
-                    index: 1,
-                    child: _RemedialSummaryBento(
-                      passedCount: c.passedCount,
-                      totalNodes: c.totalNodes,
-                      passedRatio: c.passedRatio,
-                      nextTitle: r == null
-                          ? 'Menunggu tes'
-                          : (nextNode?.shortTitle ?? 'Semua tuntas'),
-                      onFocusTap: (r != null && nextNode != null)
-                          ? () => Flows.openRemedial(context, nextNode.id)
-                          : null,
-                    ),
+                  _RemedialSummaryBento(
+                    passedCount: c.passedCount,
+                    totalNodes: c.totalNodes,
+                    passedRatio: c.passedRatio,
+                    nextTitle: r == null
+                        ? 'Menunggu tes'
+                        : (nextNode?.shortTitle ?? 'Semua tuntas'),
+                    onFocusTap: (r != null && nextNode != null)
+                        ? () => Flows.openRemedial(context, nextNode.id)
+                        : null,
                   ),
                   const SizedBox(height: AppSizes.spaceLg),
-                  const NeoReveal(
-                    index: 2,
-                    child: SectionTitle(
-                      'Rute Belajar Personal',
-                      icon: Icons.route_rounded,
-                    ),
+                  const SectionTitle(
+                    'Rute Belajar Personal',
+                    icon: Icons.route_rounded,
                   ),
                   const SizedBox(height: AppSizes.spaceMd),
                   if (r == null)
-                    NeoReveal(
-                      index: 3,
-                      child: EmptyState(
-                        icon: Icons.assignment_outlined,
-                        title: 'Belum ada rute belajar',
-                        message:
-                            'Kerjakan tes diagnostik agar RemedyMath dapat '
-                            'menyusun rute remedialmu.',
-                        action: NeoButton(
-                          expand: true,
-                          color: AppColors.accentYellow,
-                          icon: Icons.play_arrow_rounded,
-                          label: 'Mulai Tes Diagnostik',
-                          onPressed: () => Flows.startDiagnostic(context),
-                        ),
+                    EmptyState(
+                      icon: Icons.assignment_outlined,
+                      title: 'Belum ada rute belajar',
+                      message:
+                          'Kerjakan tes diagnostik agar RemedyMath dapat '
+                          'menyusun rute remedialmu.',
+                      action: NeoButton(
+                        expand: true,
+                        color: AppColors.accentYellow,
+                        icon: Icons.play_arrow_rounded,
+                        label: 'Mulai Tes Diagnostik',
+                        onPressed: () => Flows.startDiagnostic(context),
                       ),
                     )
                   else if (path.isEmpty)
-                    const NeoReveal(
-                      index: 3,
-                      child: EmptyState(
-                        icon: Icons.emoji_events_outlined,
-                        title: 'Semua konsep tuntas!',
-                        message:
-                            'Tidak ada materi yang perlu diremedial saat ini.',
-                      ),
+                    const EmptyState(
+                      icon: Icons.emoji_events_outlined,
+                      title: 'Semua konsep tuntas!',
+                      message:
+                          'Tidak ada materi yang perlu diremedial saat ini.',
                     )
                   else
                     for (int i = 0; i < path.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSizes.spaceMd),
-                        child: NeoReveal(
-                          index: 3 + i,
-                          child: _NodeTile(
-                            info: c.nodeProgress(path[i]),
-                            step: i + 1,
-                            showRootBadge: path[i] == r.rootCauseId,
-                          ),
+                        child: _NodeTile(
+                          info: c.nodeProgress(path[i]),
+                          step: i + 1,
+                          showRootBadge: path[i] == r.rootCauseId,
                         ),
                       ),
                   const SizedBox(height: AppSizes.spaceLg),
-                  NeoReveal(
-                    index: routeEndIndex,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        const SectionTitle(
-                          'Peta Materi (Knowledge Graph)',
-                          icon: Icons.hub_outlined,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const SectionTitle(
+                        'Peta Materi (Knowledge Graph)',
+                        icon: Icons.hub_outlined,
+                      ),
+                      const SizedBox(height: AppSizes.spaceXs),
+                      Text(
+                        'Urutan prasyarat dari konsep dasar hingga lanjut.',
+                        style: AppTextStyles.labelMd.copyWith(
+                          color: AppColors.inkMuted,
                         ),
-                        const SizedBox(height: AppSizes.spaceXs),
-                        Text(
-                          'Urutan prasyarat dari konsep dasar hingga lanjut.',
-                          style: AppTextStyles.labelMd.copyWith(
-                            color: AppColors.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSizes.spaceMd),
                   if (orderedNodes.isEmpty)
@@ -159,13 +137,10 @@ class _RemedialTabPageState extends State<RemedialTabPage> {
                     for (int i = 0; i < orderedNodes.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSizes.spaceMd),
-                        child: NeoReveal(
-                          index: routeEndIndex + 1 + i,
-                          child: _NodeTile(
-                            info: c.nodeProgress(
-                              orderedNodes[i].id,
-                              includePrerequisites: true,
-                            ),
+                        child: _NodeTile(
+                          info: c.nodeProgress(
+                            orderedNodes[i].id,
+                            includePrerequisites: true,
                           ),
                         ),
                       ),

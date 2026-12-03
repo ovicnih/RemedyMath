@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text_styles.dart';
+import 'neo_page_route.dart';
 
 /// Tema Material 3 aplikasi, gaya Neo-Brutalism × Bento Box Grid.
 ///
@@ -32,11 +33,11 @@ class AppTheme {
       splashFactory: InkSparkle.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: <TargetPlatform, PageTransitionsBuilder>{
-          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.android: NeoPageTransitionsBuilder(),
+          TargetPlatform.iOS: NeoPageTransitionsBuilder(),
+          TargetPlatform.windows: NeoPageTransitionsBuilder(),
+          TargetPlatform.macOS: NeoPageTransitionsBuilder(),
+          TargetPlatform.linux: NeoPageTransitionsBuilder(),
         },
       ),
       appBarTheme: const AppBarTheme(

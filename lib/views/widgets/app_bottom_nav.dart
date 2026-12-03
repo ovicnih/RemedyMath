@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
@@ -6,8 +9,9 @@ import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 
-/// Floating Dark-Ink Pill Navigation Dock dengan sliding yellow pill indicator.
-class AppBottomNav extends StatelessWidget {
+/// Floating Dark-Ink Pill Navigation Dock dengan sliding yellow pill berbasis
+/// [SpringSimulation], *velocity micro-stretch*, dan *pop-settle* ikon aktif.
+class AppBottomNav extends StatefulWidget {
   const AppBottomNav({
     super.key,
     required this.currentIndex,
@@ -20,12 +24,79 @@ class AppBottomNav extends StatelessWidget {
   final List<AppBottomNavItem> destinations;
 
   @override
+  State<AppBottomNav> createState() => _AppBottomNavState();
+}
+
+class _AppBottomNavState extends State<AppBottomNav>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pillCtrl;
+
+  int get _safeIndex {
+    final int count =
+        widget.destinations.isEmpty ? 1 : widget.destinations.length;
+    return widget.currentIndex.clamp(0, count - 1);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _pillCtrl = AnimationController.unbounded(
+      vsync: this,
+      value: _safeIndex.toDouble(),
+    )..addStatusListener(_onPillStatus);
+  }
+
+  void _onPillStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      final double target = _safeIndex.toDouble();
+      if (_pillCtrl.value != target) {
+        _pillCtrl.value = target;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AppBottomNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final int nextIndex = _safeIndex;
+    final int oldCount =
+        oldWidget.destinations.isEmpty ? 1 : oldWidget.destinations.length;
+    final int prevIndex = oldWidget.currentIndex.clamp(0, oldCount - 1);
+
+    if (nextIndex != prevIndex) {
+      if (AppMotion.isReduced(context)) {
+        _pillCtrl.value = nextIndex.toDouble();
+      } else {
+        _pillCtrl.animateWith(
+          SpringSimulation(
+            AppMotion.spatialDock,
+            _pillCtrl.value,
+            nextIndex.toDouble(),
+            _pillCtrl.velocity,
+          ),
+        );
+      }
+    } else if (_pillCtrl.value != nextIndex.toDouble() &&
+        !_pillCtrl.isAnimating) {
+      _pillCtrl.value = nextIndex.toDouble();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pillCtrl
+      ..removeStatusListener(_onPillStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final BorderRadius dockRadius = AppSizes.radius(AppSizes.radiusPill);
-    final int count = destinations.isEmpty ? 1 : destinations.length;
-    final int safeIndex = currentIndex.clamp(0, count - 1);
-    final double alignX = count <= 1 ? 0.0 : -1.0 + 2.0 * safeIndex / (count - 1);
-    final Duration switchDuration = AppMotion.of(context, AppMotion.tabSwitch);
+    final int count =
+        widget.destinations.isEmpty ? 1 : widget.destinations.length;
+    final int safeIndex = _safeIndex;
+    final bool reduced = AppMotion.isReduced(context);
 
     return SafeArea(
       top: false,
@@ -36,58 +107,82 @@ class AppBottomNav extends StatelessWidget {
           AppSizes.spaceLg,
           AppSizes.spaceMd,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.ink,
-            borderRadius: dockRadius,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSizes.spaceXs + 2),
-            child: Stack(
-              children: <Widget>[
-                if (destinations.isNotEmpty)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedAlign(
-                        alignment: AlignmentDirectional(alignX, 0.0),
-                        duration: switchDuration,
-                        curve: AppMotion.easeOut,
-                        child: FractionallySizedBox(
-                          widthFactor: 1.0 / count,
-                          heightFactor: 1.0,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: DecoratedBox(
-                              key: const ValueKey<String>('nav_active_pill'),
-                              decoration: BoxDecoration(
-                                color: AppColors.accentYellow,
-                                borderRadius: dockRadius,
+        child: RepaintBoundary(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.ink,
+              borderRadius: dockRadius,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSizes.spaceXs + 2),
+              child: Stack(
+                children: <Widget>[
+                  if (widget.destinations.isNotEmpty)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FractionallySizedBox(
+                            widthFactor: 1.0 / count,
+                            heightFactor: 1.0,
+                            child: AnimatedBuilder(
+                              animation: _pillCtrl,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 2),
+                                child: DecoratedBox(
+                                  key: const ValueKey<String>('nav_active_pill'),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accentYellow,
+                                    borderRadius: dockRadius,
+                                  ),
+                                ),
                               ),
+                              builder: (_, Widget? pillChild) {
+                                final double pos = reduced
+                                    ? safeIndex.toDouble()
+                                    : _pillCtrl.value;
+                                final double stretch = reduced
+                                    ? 1.0
+                                    : (1.0 + _pillCtrl.velocity.abs() * 0.015)
+                                        .clamp(1.0, 1.12);
+                                return FractionalTranslation(
+                                  translation: Offset(pos, 0.0),
+                                  child: Transform.scale(
+                                    scaleX: stretch,
+                                    scaleY: 1.0,
+                                    alignment: Alignment.center,
+                                    child: pillChild,
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                Row(
-                  children: <Widget>[
-                    for (int i = 0; i < destinations.length; i++)
-                      Expanded(
-                        child: _NavPill(
-                          item: destinations[i],
-                          selected: i == safeIndex,
-                          duration: switchDuration,
-                          onTap: () {
-                            if (i != safeIndex) {
-                              HapticFeedback.selectionClick();
-                            }
-                            onSelect(i);
-                          },
+                  Row(
+                    children: <Widget>[
+                      for (int i = 0; i < widget.destinations.length; i++)
+                        Expanded(
+                          child: _NavPill(
+                            index: i,
+                            item: widget.destinations[i],
+                            selected: i == safeIndex,
+                            reduced: reduced,
+                            pillPosition: _pillCtrl,
+                            onTap: () {
+                              if (i != safeIndex) {
+                                HapticFeedback.selectionClick();
+                              }
+                              widget.onSelect(i);
+                            },
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -110,22 +205,24 @@ class AppBottomNavItem {
 
 class _NavPill extends StatelessWidget {
   const _NavPill({
+    required this.index,
     required this.item,
     required this.selected,
-    required this.duration,
+    required this.reduced,
+    required this.pillPosition,
     required this.onTap,
   });
 
+  final int index;
   final AppBottomNavItem item;
   final bool selected;
-  final Duration duration;
+  final bool reduced;
+  final Animation<double> pillPosition;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final Color foreground = selected
-        ? AppColors.ink
-        : AppColors.background.withValues(alpha: 0.88);
+    final Color unselectedColor = AppColors.background.withValues(alpha: 0.88);
     final BorderRadius pillRadius = AppSizes.radius(AppSizes.radiusPill);
 
     return Padding(
@@ -153,19 +250,24 @@ class _NavPill extends StatelessWidget {
                   horizontal: AppSizes.spaceXs,
                   vertical: AppSizes.spaceSm,
                 ),
-                child: TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: foreground),
-                  duration: duration,
-                  curve: AppMotion.easeOut,
-                  builder: (_, Color? animatedColor, __) {
-                    final Color tone = animatedColor ?? foreground;
+                child: AnimatedBuilder(
+                  animation: pillPosition,
+                  builder: (_, __) {
+                    final double t = reduced
+                        ? (selected ? 1.0 : 0.0)
+                        : (1.0 - (pillPosition.value - index).abs())
+                            .clamp(0.0, 1.0);
+                    final Color tone =
+                        Color.lerp(unselectedColor, AppColors.ink, t) ??
+                            unselectedColor;
+                    final double pop = reduced
+                        ? (selected ? 1.06 : 1.0)
+                        : (1.0 + 0.06 * t + 0.08 * math.sin(math.pi * t * t));
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        AnimatedScale(
-                          scale: selected ? 1.08 : 1.0,
-                          duration: duration,
-                          curve: AppMotion.easeOut,
+                        Transform.scale(
+                          scale: pop,
                           child: Icon(
                             selected ? item.selectedIcon : item.icon,
                             size: 20,
@@ -173,18 +275,13 @@ class _NavPill extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        AnimatedDefaultTextStyle(
-                          duration: duration,
-                          curve: AppMotion.easeOut,
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.caption.copyWith(
                             color: tone,
-                            fontWeight:
-                                selected ? FontWeight.w900 : FontWeight.w700,
-                          ),
-                          child: Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],

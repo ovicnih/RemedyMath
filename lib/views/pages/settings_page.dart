@@ -1,10 +1,10 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/app_controller.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_motion.dart';
 import '../../core/app_sizes.dart';
 import '../../core/app_text_styles.dart';
 import '../../core/neo_page_route.dart';
@@ -84,12 +84,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   AppSizes.space2xl,
                 ),
                 children: <Widget>[
-                  const NeoReveal(index: 0, child: _SettingsMasthead()),
+                  const _SettingsMasthead(),
                   const SizedBox(height: AppSizes.spaceMd),
                   _ProfileForm(key: _formKey, profile: profile),
                   const SizedBox(height: AppSizes.spaceLg),
-                  NeoReveal(
-                    index: 3,
+                  _SettingsSettle(
+                    beginInterval: 0.34,
                     child: _LogoutCard(
                       onLogout: () => _confirmLogout(context, c),
                     ),
@@ -122,6 +122,8 @@ class _ProfileFormState extends State<_ProfileForm> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _schoolController = TextEditingController();
+  final FocusNode _nameFocus = FocusNode();
+  final FocusNode _schoolFocus = FocusNode();
   final ValueNotifier<String> _selectedClass = ValueNotifier<String>(
     'SMA Kelas 10',
   );
@@ -130,6 +132,7 @@ class _ProfileFormState extends State<_ProfileForm> {
   bool _pickingPhoto = false;
   bool _saving = false;
   bool _submitted = false;
+  int _shakeCount = 0;
   late List<String> _classOptions;
 
   @override
@@ -180,6 +183,8 @@ class _ProfileFormState extends State<_ProfileForm> {
   void dispose() {
     _nameController.dispose();
     _schoolController.dispose();
+    _nameFocus.dispose();
+    _schoolFocus.dispose();
     _selectedClass.dispose();
     _photoPath.dispose();
     super.dispose();
@@ -247,7 +252,13 @@ class _ProfileFormState extends State<_ProfileForm> {
 
   Future<void> _saveProfile() async {
     if (!_submitted) setState(() => _submitted = true);
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving) return;
+    if (!_formKey.currentState!.validate()) {
+      HapticFeedback.mediumImpact();
+      setState(() => _shakeCount++);
+      _nameFocus.requestFocus();
+      return;
+    }
     setState(() => _saving = true);
     try {
       final AppController c = context.read<AppController>();
@@ -323,93 +334,118 @@ class _ProfileFormState extends State<_ProfileForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              NeoReveal(
-                index: 1,
-                child: _ProfileHeroCard(
-                  displayName: displayName,
-                  displayClass: displayClass,
-                  initials: liveInitials,
-                  photoPath: _photoPath.value,
-                  pickingPhoto: _pickingPhoto,
-                  onPickImage: _pickImage,
-                ),
+              _ProfileHeroCard(
+                displayName: displayName,
+                displayClass: displayClass,
+                initials: liveInitials,
+                photoPath: _photoPath.value,
+                pickingPhoto: _pickingPhoto,
+                onPickImage: _pickImage,
               ),
-              if (dirty) ...<Widget>[
-                const SizedBox(height: AppSizes.spaceSm),
-                const _UnsavedChangesBanner(),
-              ],
               const SizedBox(height: AppSizes.spaceLg),
               formCard!,
+              if (AppMotion.isReduced(context)) ...<Widget>[
+                if (dirty) ...<Widget>[
+                  const SizedBox(height: AppSizes.spaceSm),
+                  const _UnsavedChangesBanner(),
+                ],
+              ] else
+                AnimatedCrossFade(
+                  duration: AppMotion.questionSwap,
+                  firstCurve: AppMotion.easeOut,
+                  secondCurve: AppMotion.easeOut,
+                  sizeCurve: AppMotion.easeDrawer,
+                  alignment: Alignment.topCenter,
+                  crossFadeState: dirty
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
+                  firstChild: const SizedBox(width: double.infinity),
+                  secondChild: const Padding(
+                    padding: EdgeInsets.only(top: AppSizes.spaceSm),
+                    child: _UnsavedChangesBanner(),
+                  ),
+                ),
             ],
           ),
         );
       },
-      child: NeoReveal(
-        index: 2,
+      child: _SettingsSettle(
+        beginInterval: 0.22,
         child: NeoCard(
-          color: AppColors.surface,
-          padding: const EdgeInsets.all(AppSizes.spaceLg),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: _submitted
-                ? AutovalidateMode.onUserInteraction
-                : AutovalidateMode.disabled,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                const SectionTitle(
-                  'Edit Profil',
-                  icon: Icons.badge_outlined,
-                  iconBackground: AppColors.surfaceWarm,
-                ),
-                const SizedBox(height: AppSizes.spaceMd),
-                TextFormField(
-                  controller: _nameController,
-                  textInputAction: TextInputAction.next,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Lengkap *',
-                    hintText: 'Masukkan nama',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
+        color: AppColors.surface,
+        padding: const EdgeInsets.all(AppSizes.spaceLg),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const SectionTitle(
+                'Edit Profil',
+                icon: Icons.badge_outlined,
+                iconBackground: AppColors.surfaceWarm,
+              ),
+              const SizedBox(height: AppSizes.spaceMd),
+              NeoShake(
+                trigger: _shakeCount,
+                child: NeoFocusFrame(
+                  focusNode: _nameFocus,
+                  child: TextFormField(
+                    controller: _nameController,
+                    focusNode: _nameFocus,
+                    textInputAction: TextInputAction.next,
+                    textCapitalization: TextCapitalization.words,
+                    onFieldSubmitted: (_) => _schoolFocus.requestFocus(),
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Lengkap *',
+                      hintText: 'Masukkan nama',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                    ),
+                    validator: (String? value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Nama wajib diisi';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (String? value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Nama wajib diisi';
-                    }
-                    return null;
-                  },
                 ),
-                const SizedBox(height: AppSizes.spaceMd),
-                ValueListenableBuilder<String>(
-                  valueListenable: _selectedClass,
-                  builder: (BuildContext context, String currentClass, _) {
-                    return DropdownButtonFormField<String>(
-                      value: currentClass,
-                      isExpanded: true,
-                      style: AppTextStyles.bodyLg,
-                      decoration: const InputDecoration(
-                        labelText: 'Kelas',
-                        prefixIcon: Icon(Icons.class_outlined),
-                      ),
-                      items: _classOptions
-                          .map(
-                            (String k) => DropdownMenuItem<String>(
-                              value: k,
-                              child: Text(k, style: AppTextStyles.bodyLg),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _saving
-                          ? null
-                          : (String? v) {
-                              if (v != null) _selectedClass.value = v;
-                            },
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSizes.spaceMd),
-                TextFormField(
+              ),
+              const SizedBox(height: AppSizes.spaceMd),
+              ValueListenableBuilder<String>(
+                valueListenable: _selectedClass,
+                builder: (BuildContext context, String currentClass, _) {
+                  return DropdownButtonFormField<String>(
+                    value: currentClass,
+                    isExpanded: true,
+                    style: AppTextStyles.bodyLg,
+                    decoration: const InputDecoration(
+                      labelText: 'Kelas',
+                      prefixIcon: Icon(Icons.class_outlined),
+                    ),
+                    items: _classOptions
+                        .map(
+                          (String k) => DropdownMenuItem<String>(
+                            value: k,
+                            child: Text(k, style: AppTextStyles.bodyLg),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: _saving
+                        ? null
+                        : (String? v) {
+                            if (v != null) _selectedClass.value = v;
+                          },
+                  );
+                },
+              ),
+              const SizedBox(height: AppSizes.spaceMd),
+              NeoFocusFrame(
+                focusNode: _schoolFocus,
+                child: TextFormField(
                   controller: _schoolController,
+                  focusNode: _schoolFocus,
                   textInputAction: TextInputAction.done,
                   textCapitalization: TextCapitalization.words,
                   onFieldSubmitted: (_) => _saveProfile(),
@@ -419,18 +455,19 @@ class _ProfileFormState extends State<_ProfileForm> {
                     prefixIcon: Icon(Icons.school_outlined),
                   ),
                 ),
-                const SizedBox(height: AppSizes.spaceLg),
-                NeoButton(
-                  expand: true,
-                  color: AppColors.accentYellow,
-                  icon: _saving ? null : Icons.save_outlined,
-                  label: _saving ? 'Menyimpan...' : 'Simpan Profil',
-                  onPressed: _saving ? null : _saveProfile,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSizes.spaceLg),
+              NeoButton(
+                expand: true,
+                color: AppColors.accentYellow,
+                icon: _saving ? null : Icons.save_outlined,
+                label: _saving ? 'Menyimpan...' : 'Simpan Profil',
+                onPressed: _saving ? null : _saveProfile,
+              ),
+            ],
           ),
         ),
+      ),
       ),
     );
   }

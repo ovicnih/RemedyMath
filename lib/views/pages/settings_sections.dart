@@ -258,3 +258,19 @@ class _ConfirmActionDialog extends StatelessWidget {
     );
   }
 }
+
+class _SettingsSettle extends StatelessWidget {
+  const _SettingsSettle({required this.child, this.beginInterval = 0.22});
+
+  final Widget child;
+  final double beginInterval;
+
+  @override
+  Widget build(BuildContext context) {
+    return NeoReveal(
+      index: beginInterval > 0.25 ? 1 : 0,
+      slideY: 12.0,
+      child: child,
+    );
+  }
+}

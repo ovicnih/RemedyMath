@@ -184,6 +184,17 @@ class CropController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sinkronkan posisi visual saat animasi tombol diinterupsi gestur jari
+  /// agar tidak terjadi lompatan ke pose target.
+  void syncVisualPose(double scale, Offset offset, double side) {
+    final ImageSize? d = dims;
+    if (d == null || side <= 0) return;
+    final double cover = coverScale(side);
+    final double clampedScale = scale.clamp(cover, cover * maxZoom);
+    _scale = clampedScale;
+    _offset = _clampOffset(offset, clampedScale, side, d);
+  }
+
   CropRegion? regionFor(double side) {
     final ImageSize? d = dims;
     if (d == null || side <= 0) return null;

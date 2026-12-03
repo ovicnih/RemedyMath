@@ -54,7 +54,15 @@ class _NeoButtonState extends State<NeoButton>
       value: 0.0,
       lowerBound: -0.2,
       upperBound: 1.2,
-    );
+    )..addStatusListener(_onPressStatus);
+  }
+
+  void _onPressStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed &&
+        !_pressed &&
+        _pressCtrl.value != 0.0) {
+      _pressCtrl.value = 0.0;
+    }
   }
 
   @override
@@ -68,7 +76,9 @@ class _NeoButtonState extends State<NeoButton>
 
   @override
   void dispose() {
-    _pressCtrl.dispose();
+    _pressCtrl
+      ..removeStatusListener(_onPressStatus)
+      ..dispose();
     super.dispose();
   }
 
@@ -88,7 +98,7 @@ class _NeoButtonState extends State<NeoButton>
     } else {
       _pressCtrl.animateWith(
         SpringSimulation(
-          AppMotion.spatialSnappy,
+          AppMotion.spatialTactile,
           _pressCtrl.value,
           0.0,
           _pressCtrl.velocity,
@@ -177,17 +187,18 @@ class _NeoButtonState extends State<NeoButton>
         animation: _pressCtrl,
         child: surfaceChild,
         builder: (_, Widget? child) {
-          final double t = enabled ? _pressCtrl.value.clamp(0.0, 1.0) : 0.0;
+          final double t = enabled ? _pressCtrl.value.clamp(-0.14, 1.0) : 0.0;
+          final double shadowFactor = (1.0 - t).clamp(0.0, 1.14);
           final List<BoxShadow>? boxShadow;
           if (!enabled || t >= 0.95) {
             boxShadow = null;
-          } else if (t == 0.0 && widget.shadowOffset == null) {
+          } else if (t.abs() < 0.001 && widget.shadowOffset == null) {
             boxShadow = AppSizes.shadowCard;
           } else {
             boxShadow = AppSizes.shadow(
               offset: Offset(
-                restOffset.dx * (1.0 - t),
-                restOffset.dy * (1.0 - t),
+                restOffset.dx * shadowFactor,
+                restOffset.dy * shadowFactor,
               ),
             );
           }

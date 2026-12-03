@@ -32,20 +32,38 @@ class _QuizHeading extends StatelessWidget {
   }
 }
 
-/// Chip timer Neo-Brutalist: hijau mint normal, coral pink + ikon seru saat <= 60 detik.
-class _TimerChip extends StatelessWidget {
+/// Chip timer Neo-Brutalist: transisi warna halus ke coral pink saat
+/// melintasi <= 60 detik tanpa bounce atau pergeseran lebar teks.
+class _TimerChip extends StatefulWidget {
   const _TimerChip({required this.time});
 
   final Duration time;
 
   @override
+  State<_TimerChip> createState() => _TimerChipState();
+}
+
+class _TimerChipState extends State<_TimerChip> {
+  @override
+  void didUpdateWidget(covariant _TimerChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.time.inSeconds > 60 && widget.time.inSeconds <= 60) {
+      HapticFeedback.lightImpact();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final bool lowTime = time.inSeconds <= 60;
+    final bool lowTime = widget.time.inSeconds <= 60;
+    final Duration colorDuration = AppMotion.of(context, AppMotion.timerColor);
+
     return Semantics(
-      label: 'Sisa waktu ${Formatters.duration(time)}'
+      label: 'Sisa waktu ${Formatters.duration(widget.time)}'
           '${lowTime ? ', waktu hampir habis' : ''}',
       excludeSemantics: true,
-      child: Container(
+      child: AnimatedContainer(
+        duration: colorDuration,
+        curve: AppMotion.easeOut,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSizes.spaceMd,
           vertical: AppSizes.spaceSm,
@@ -69,7 +87,7 @@ class _TimerChip extends StatelessWidget {
             ),
             const SizedBox(width: AppSizes.spaceXs),
             Text(
-              '${lowTime ? '! ' : ''}${Formatters.duration(time)}',
+              Formatters.duration(widget.time),
               style: AppTextStyles.labelStrong.copyWith(
                 fontFeatures: const <FontFeature>[
                   FontFeature.tabularFigures(),
@@ -240,61 +258,7 @@ class _QuestionCardState extends State<_QuestionCard> {
   }
 }
 
-class _ChipActionButton extends StatelessWidget {
-  const _ChipActionButton({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.activeColor,
-    required this.onTap,
-  });
 
-  final IconData icon;
-  final String label;
-  final bool active;
-  final Color activeColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: AppSizes.radius(AppSizes.radiusChip),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: AnimatedContainer(
-            duration: AppMotion.of(context, AppMotion.optionSelect),
-            curve: AppMotion.easeOut,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.spaceMd,
-              vertical: AppSizes.spaceXs,
-            ),
-            decoration: BoxDecoration(
-              color: active ? activeColor : AppColors.surfaceWarm,
-              borderRadius: AppSizes.radius(AppSizes.radiusChip),
-              border: Border.all(
-                color: AppColors.ink,
-                width: AppSizes.borderThin,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(icon, size: 17, color: AppColors.ink),
-                const SizedBox(width: AppSizes.spaceXs),
-                Text(label, style: AppTextStyles.labelSm),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Panel aksi bawah: lanjut/selesai, toggle ragu-ragu, soal sebelumnya.
 class _FooterPanel extends StatelessWidget {

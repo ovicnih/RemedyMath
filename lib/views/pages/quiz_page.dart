@@ -283,6 +283,7 @@ class _QuizPageState extends State<QuizPage> {
                           itemKey: q.id,
                           direction: _direction,
                           duration: swapDuration,
+                          slideFraction: 0.12,
                           child: Column(
                             key: ValueKey<String>(q.id),
                             crossAxisAlignment: CrossAxisAlignment.stretch,

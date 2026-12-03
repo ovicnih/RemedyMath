@@ -43,4 +43,14 @@ class AppColors {
 
   /// Border radio tidak aktif saja (kontras >= 3.0 terhadap surface).
   static const Color radioBorder = Color(0xFF6E6A60);
+
+  // --- Merek Tombol Auth (Google G multi-warna) ---------------------------
+  static const Color googleBlue = Color(0xFF4285F4);
+  static const Color googleGreen = Color(0xFF34A853);
+  static const Color googleYellow = Color(0xFFFBBC05);
+  static const Color googleRed = Color(0xFFEA4335);
+
+  // --- Logo RemedyMath ---------------------------------------------------
+  static const Color logoLime = Color(0xFFE2F16D);
+  static const Color logoCounter = Color(0xFFF6F5F1);
 }
