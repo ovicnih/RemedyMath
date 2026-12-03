@@ -38,13 +38,13 @@ warna aksen berani) dengan tipografi Inter.
 
 ## Tangkapan Layar Antarmuka
 
-| Beranda | Diagnostik |
+| Onboarding | Beranda |
 |---|---|
-| ![Tampilan Beranda RemedyMath](screenshots/beranda.png) | ![Tampilan halaman Diagnostik](screenshots/Diagnostik.png) |
-| **Kuis** | **Remedial** |
-| ![Tampilan pengerjaan soal kuis](screenshots/Soal.png) | ![Tampilan halaman Remedial](screenshots/Remedial.png) |
-| **Progres** | *(tampilan setelah riwayat terisi)* |
-| ![Tampilan halaman Progres](screenshots/Progress.png) | |
+| ![Tampilan Onboarding RemedyMath](screenshots/Onboarding.png) | ![Tampilan Beranda RemedyMath](screenshots/beranda.png) |
+| **Kuis Diagnostik** | **Hasil Diagnosis** |
+| ![Tampilan pengerjaan soal kuis](screenshots/Soal.png) | ![Tampilan halaman Hasil Diagnosis](screenshots/Diagnostik.png) |
+| **Remedial** | **Progres** |
+| ![Tampilan halaman Remedial](screenshots/Remedial.png) | ![Tampilan halaman Progres](screenshots/Progress.png) |
 
 ## Langkah Menjalankan Proyek
 
